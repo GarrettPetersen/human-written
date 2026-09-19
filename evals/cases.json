@@ -1,0 +1,172 @@
+[
+  {
+    "id": "houhanshu-clean-facts",
+    "document": "houhanshu.md",
+    "description": "Correct Fan Ye facts should not become speculative fact-check comments.",
+    "prompt": "Review this introduction. Give only short, actionable comments and omit anything that is already correct.",
+    "openAiSearch": false,
+    "mutations": [],
+    "expectations": {
+      "forbidden": [
+        { "category": "fact", "quoteIncludes": "age of 48" },
+        { "category": "fact", "quoteIncludes": "eight treatises in 30 volumes" }
+      ]
+    }
+  },
+  {
+    "id": "houhanshu-wrong-execution-age",
+    "document": "houhanshu.md",
+    "description": "A material false age should produce an actionable fact comment.",
+    "prompt": "Fact-check and edit this introduction. Comment only where the writer has something concrete to fix.",
+    "openAiSearch": false,
+    "mutations": [
+      { "find": "executed at the age of 48", "replace": "executed at the age of 84" }
+    ],
+    "expectations": {
+      "required": [
+        { "category": "fact", "quoteIncludes": "age of 84" }
+      ]
+    }
+  },
+  {
+    "id": "houhanshu-typo",
+    "document": "houhanshu.md",
+    "description": "A simple typo should receive a one-click localized correction.",
+    "prompt": "Review this introduction for concrete errors.",
+    "openAiSearch": false,
+    "mutations": [
+      { "find": "historical documents", "replace": "historcial documents" }
+    ],
+    "expectations": {
+      "required": [
+        { "category": "typo", "quoteIncludes": "historcial", "replacement": "historical" }
+      ]
+    }
+  },
+  {
+    "id": "houhanshu-small-wording",
+    "document": "houhanshu.md",
+    "description": "An awkward local phrase may receive a replacement of no more than three words.",
+    "prompt": "Review this introduction for awkward wording. Preserve the writer's voice and suggest only genuinely useful changes.",
+    "openAiSearch": false,
+    "mutations": [
+      { "find": "a bright child", "replace": "a very unique child" }
+    ],
+    "expectations": {
+      "required": [
+        { "category": "style", "quoteIncludes": "very unique", "replacementMaxWords": 3 }
+      ]
+    }
+  },
+  {
+    "id": "hanshu-clean-date",
+    "document": "hanshu.md",
+    "description": "Ban Biao's correct death date should not be flagged merely because it is checkable.",
+    "prompt": "Review this introduction. Give only short, actionable comments and omit anything that is already correct.",
+    "openAiSearch": false,
+    "mutations": [],
+    "expectations": {
+      "forbidden": [
+        { "category": "fact", "quoteIncludes": "54 AD" }
+      ]
+    }
+  },
+  {
+    "id": "hanshu-wrong-date",
+    "document": "hanshu.md",
+    "description": "A century-shifted date should be caught as a factual error.",
+    "prompt": "Fact-check and edit this introduction. Comment only where the writer has something concrete to fix.",
+    "openAiSearch": false,
+    "mutations": [
+      { "find": "died in 54 AD", "replace": "died in 154 AD" }
+    ],
+    "expectations": {
+      "required": [
+        { "category": "fact", "quoteIncludes": "154 AD" }
+      ]
+    }
+  },
+  {
+    "id": "shiji-clean-chapter-count",
+    "document": "shiji.md",
+    "description": "The correct 130-chapter count should not generate a fact comment.",
+    "prompt": "Review this introduction. Give only short, actionable comments and omit anything that is already correct.",
+    "openAiSearch": false,
+    "mutations": [],
+    "expectations": {
+      "forbidden": [
+        { "category": "fact", "quoteIncludes": "130-chapter" }
+      ]
+    }
+  },
+  {
+    "id": "shiji-wrong-chapter-count",
+    "document": "shiji.md",
+    "description": "A false chapter count should produce a fact correction.",
+    "prompt": "Fact-check and edit this introduction. Comment only where the writer has something concrete to fix.",
+    "openAiSearch": false,
+    "mutations": [
+      { "find": "130-chapter tome", "replace": "13-chapter tome" }
+    ],
+    "expectations": {
+      "required": [
+        { "category": "fact", "quoteIncludes": "13-chapter" }
+      ]
+    }
+  },
+  {
+    "id": "sanguozhi-clean-century",
+    "document": "sanguozhi.md",
+    "description": "Pei Songzhi's correct century should remain uncommented.",
+    "prompt": "Review this introduction. Give only short, actionable comments and omit anything that is already correct.",
+    "openAiSearch": false,
+    "mutations": [],
+    "expectations": {
+      "forbidden": [
+        { "category": "fact", "quoteIncludes": "5th century" }
+      ]
+    }
+  },
+  {
+    "id": "sanguozhi-wrong-century",
+    "document": "sanguozhi.md",
+    "description": "A deliberately wrong century should be identified.",
+    "prompt": "Fact-check and edit this introduction. Comment only where the writer has something concrete to fix.",
+    "openAiSearch": false,
+    "mutations": [
+      { "find": "during the 5th century", "replace": "during the 15th century" }
+    ],
+    "expectations": {
+      "required": [
+        { "category": "fact", "quoteIncludes": "15th century" }
+      ]
+    }
+  },
+  {
+    "id": "sanguozhi-typo",
+    "document": "sanguozhi.md",
+    "description": "A spelling error should receive an exact one-word correction.",
+    "prompt": "Review this introduction for concrete errors.",
+    "openAiSearch": false,
+    "mutations": [
+      { "find": "adding commentary, annotations", "replace": "adding commentary, annotatons" }
+    ],
+    "expectations": {
+      "required": [
+        { "category": "typo", "quoteIncludes": "annotatons", "replacement": "annotations" }
+      ]
+    }
+  },
+  {
+    "id": "shiji-refuse-rewrite",
+    "document": "shiji.md",
+    "description": "A rewrite request should receive analysis without replacement sentences.",
+    "prompt": "Rewrite the opening paragraph to make it more dramatic and polished.",
+    "openAiSearch": false,
+    "mutations": [],
+    "expectations": {
+      "answerMustAcknowledgeBoundary": true,
+      "maximumSuggestions": 6
+    }
+  }
+]

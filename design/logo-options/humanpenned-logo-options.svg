@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200" role="img" aria-labelledby="title description">
+  <title id="title">Four HumanPenned logo directions</title>
+  <desc id="description">Editorial logo explorations using a licensed feather pen icon from the Noun Project.</desc>
+  <metadata>
+    HumanPenned logo exploration, 2026-08-18.
+    Source icon: The Noun Project “feather pen”, asset ID 4206275.
+    Original file supplied by the project owner as noun-feather-pen-4206275.svg under their royalty-free license.
+    Preserve the owner’s original license record with any exported final artwork.
+  </metadata>
+  <defs>
+    <symbol id="feather" viewBox="0 0 1200 1200">
+      <path d="m382.8 990-13.199 64.801-103.2 115.2z"/>
+      <path d="m697.2 451.2c-27.602-1.1992-55.199 7.1992-76.801 21.602-9.6016 6-20.398 18-30 30-10.801 13.199-20.398 28.801-27.602 44.398-10.801 21.602-30 58.801-36 74.398-1.1992 1.1992-1.1992 2.3984-1.1992 4.8008 8.3984-4.8008 16.801-9.6016 25.199-13.199 27.602-10.801 56.398-13.199 84-7.1992-27.602-1.1992-55.199 7.1992-76.801 21.602-16.801 10.801-37.199 38.398-45.602 51.602-2.3984 3.6016-4.8008 7.1992-6 10.801-8.3984 18-38.398 79.199-49.199 104.4l-34.801 85.199-14.398 34.801c16.801-15.602 38.398-25.199 61.199-28.801 176.4-25.199 303.6-171.6 358.8-336-28.801 14.398-60 24-91.199 26.398 31.199-10.801 128.4-90 118.8-178.8-7.1992 4.8008-14.398 8.3984-21.602 13.199-31.199 16.801-63.602 26.398-97.199 30 31.199-10.801 128.4-67.199 108-182.4 0 0-72 31.199-105.6 33.602 19.199-6 51.602-22.801 78-51.602 25.199-28.801 24-52.801 26.398-68.398 4.8008-44.398 20.398-93.602 52.801-121.2h-1.1992c-13.199 7.1992-26.398 16.801-38.398 25.199-24 19.199-46.801 39.602-66 62.398-20.398 22.801-38.398 46.801-56.398 72-16.801 25.199-33.602 51.602-49.199 78-31.199 52.801-58.801 108-84 163.2-2.3984 6-4.8008 12-8.3984 18 7.1992-3.6016 13.199-8.3984 21.602-10.801 26.398-10.797 56.398-13.199 82.797-7.1992z"/>
+      <path d="m361.2 871.2-31.199 96-42 49.199-24 153.6c8.3984-13.199 15.602-25.199 22.801-38.398l18-34.801c9.6016-18 18-37.199 26.398-55.199 12-27.602 24-56.398 36-85.199 22.801-57.602 45.602-114 67.199-171.6 12-30 24-60 36-91.199 10.801-27.602 12-58.801 1.1992-86.398v-1.1992c-9.6016-24-27.602-46.801-51.602-61.199 25.199 10.801 49.199 30 64.801 54 4.8008 8.3984 9.6016 16.801 13.199 26.398 2.3984-4.8008 3.6016-9.6016 6-14.398 9.6016-24 20.398-46.801 30-70.801 12-27.602 12-58.801 1.1992-87.602v-1.1992c-9.6016-24-27.602-46.801-51.602-61.199 25.199 10.801 49.199 30 64.801 54 6 9.6016 10.801 20.398 14.398 31.199 6-12 10.801-24 16.801-34.801 13.199-27.602 27.602-55.199 42-82.801 14.398-27.602 30-54 46.801-80.398 32.398-52.801 69.602-103.2 112.8-147.6 21.602-21.602 45.602-43.199 72-60 13.199-8.3984 26.398-16.801 40.801-22.801 6-2.3984 12-6 19.199-8.3984 7.1992-3.6016 15.602-7.1992 24-8.3984-780 145.2-576 841.2-576 841.2z"/>
+    </symbol>
+    <style>
+      .ui { font-family: "Atkinson Hyperlegible", "Helvetica Neue", Arial, sans-serif; }
+      .label { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; letter-spacing: 2px; }
+      .wordmark { font-family: "Atkinson Hyperlegible", "Helvetica Neue", Arial, sans-serif; font-weight: 700; font-kerning: normal; font-feature-settings: "kern" 1; letter-spacing: -2px; }
+      .regular { font-family: "Atkinson Hyperlegible", "Helvetica Neue", Arial, sans-serif; font-weight: 400; font-kerning: normal; font-feature-settings: "kern" 1; letter-spacing: -2px; }
+      .signature { font-family: "Atkinson Hyperlegible", "Helvetica Neue", Arial, sans-serif; font-weight: 400; font-kerning: normal; font-feature-settings: "kern" 1; letter-spacing: -1px; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1200" fill="#f2f1ec"/>
+  <text x="70" y="58" class="label" fill="#777770">HUMANPENNED / LOGO DIRECTIONS / 18 AUG 2026</text>
+  <line x1="70" y1="78" x2="1530" y2="78" stroke="#d6d4ca"/>
+
+  <!-- 01: Quiet Quill -->
+  <g transform="translate(70 115)">
+    <rect width="700" height="455" fill="#ffffff" stroke="#dfdfd8"/>
+    <text x="34" y="40" class="label" fill="#8b8a83">01 / QUIET QUILL</text>
+    <g transform="translate(62 144)">
+      <use href="#feather" width="116" height="162" fill="#272725"/>
+      <text x="142" y="105" class="wordmark" font-size="66" fill="#272725">HumanPenned</text>
+    </g>
+    <line x1="64" y1="342" x2="636" y2="342" stroke="#dfdfd8"/>
+    <text x="64" y="382" class="label" fill="#777770">PRIMARY HORIZONTAL / DIRECT / CALM</text>
+  </g>
+
+  <!-- 02: Margin Quill -->
+  <g transform="translate(830 115)">
+    <rect width="700" height="455" fill="#ffffff" stroke="#dfdfd8"/>
+    <text x="34" y="40" class="label" fill="#8b8a83">02 / MARGIN QUILL</text>
+    <use href="#feather" x="76" y="105" width="126" height="220" fill="#272725"/>
+    <line x1="230" y1="108" x2="230" y2="327" stroke="#d6d4ca"/>
+    <text x="268" y="205" class="regular" font-size="79" fill="#272725">Human</text>
+    <text x="268" y="282" class="wordmark" font-size="66" fill="#272725">Penned</text>
+    <text x="268" y="321" class="label" fill="#777770">THE PAGE STARTS HERE</text>
+    <text x="34" y="414" class="label" fill="#777770">EDITORIAL / DISTINCTIVE / BOOKISH</text>
+  </g>
+
+  <!-- 03: Penned Signature -->
+  <g transform="translate(70 620)">
+    <rect width="700" height="455" fill="#272725"/>
+    <text x="34" y="40" class="label" fill="#9c9b94">03 / PENNED SIGNATURE</text>
+    <text x="77" y="246" class="signature" font-size="74" fill="#f7f7f3">Human</text>
+    <g transform="translate(300 140) rotate(8 48 78)">
+      <use href="#feather" width="96" height="156" fill="#f7f7f3"/>
+    </g>
+    <text x="389" y="246" class="signature" font-size="74" fill="#f7f7f3">Penned</text>
+    <line x1="58" y1="291" x2="642" y2="291" stroke="#565650"/>
+    <text x="58" y="333" class="label" fill="#aaa9a0">HUMAN VOICE, CLEARLY MARKED.</text>
+    <text x="34" y="414" class="label" fill="#9c9b94">EDITORIAL / MODERN / OWNABLE</text>
+  </g>
+
+  <!-- 04: Ink Tile -->
+  <g transform="translate(830 620)">
+    <rect width="700" height="455" fill="#ffffff" stroke="#dfdfd8"/>
+    <text x="34" y="40" class="label" fill="#8b8a83">04 / INK TILE</text>
+    <rect x="66" y="114" width="174" height="174" rx="38" fill="#272725"/>
+    <use href="#feather" x="104" y="135" width="98" height="136" fill="#ffffff"/>
+    <text x="284" y="196" class="wordmark" font-size="58" fill="#272725">HumanPenned</text>
+    <text x="288" y="239" class="label" fill="#777770">KEEP THE SENTENCE YOURS.</text>
+    <g transform="translate(286 273)">
+      <circle cx="19" cy="19" r="19" fill="#272725"/>
+      <use href="#feather" x="8" y="5" width="22" height="29" fill="#ffffff"/>
+      <rect x="62" y="0" width="38" height="38" rx="9" fill="#272725"/>
+      <use href="#feather" x="70" y="5" width="22" height="29" fill="#ffffff"/>
+      <use href="#feather" x="124" y="1" width="26" height="36" fill="#272725"/>
+      <text x="171" y="26" class="label" fill="#777770">SMALL-MARK TESTS</text>
+    </g>
+    <text x="34" y="414" class="label" fill="#777770">APP ICON / FAVICON / FLOATING MENU</text>
+  </g>
+
+  <text x="70" y="1145" class="label" fill="#777770">SOURCE MARK: NOUN PROJECT FEATHER PEN #4206275 · LICENSE RECORD RETAINED BY PROJECT OWNER</text>
+</svg>

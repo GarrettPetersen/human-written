@@ -25,8 +25,13 @@ export async function issueReviewHandoff(request: Request, env: AppEnv, userId: 
 export async function redeemReviewHandoff(request: Request, env: AppEnv) {
   if (request.method !== "POST") return methodNotAllowed(["POST"]);
   const body = await readJson<{ code?: unknown } | null>(request, 1024);
-  if (typeof body?.code !== "string" || !secretPattern.test(body.code)) throw new HttpError(400, "A valid review code is required.");
-  const codeHash = await sha256(body.code);
+  const credentials = await redeemReviewCode(env, body?.code, new URL(request.url).origin);
+  return json({ ...credentials, token_type: "Bearer", mcp_url: new URL("/mcp", request.url).href });
+}
+
+export async function redeemReviewCode(env: AppEnv, code: unknown, origin: string) {
+  if (typeof code !== "string" || !secretPattern.test(code)) throw new HttpError(400, "A valid review code is required.");
+  const codeHash = await sha256(code);
   const token = tokenPrefix + randomToken();
   const connectionId = crypto.randomUUID();
   const [, claim] = await env.DB.batch<{ document_id: string }>([
@@ -44,19 +49,22 @@ export async function redeemReviewHandoff(request: Request, env: AppEnv) {
   ]);
   const claimed = claim.results[0];
   if (!claimed) throw new HttpError(403, "This review code was used, expired, or lost draft access. Open a new review request in Human Penned.");
-  return json({
+  return {
     access_token: token,
-    token_type: "Bearer",
-    document_url: new URL(`/documents/${encodeURIComponent(claimed.document_id)}`, request.url).href,
-    mcp_url: new URL("/mcp", request.url).href,
-  });
+    document_url: new URL(`/documents/${encodeURIComponent(claimed.document_id)}`, origin).href,
+  };
 }
 
 export async function reviewHandoffIdentity(request: Request, env: AppEnv): Promise<ReviewIdentity | null> {
   const authorization = request.headers.get("authorization");
   if (!authorization?.startsWith(`Bearer ${tokenPrefix}`)) return null;
-  const token = authorization.slice(7);
-  if (!secretPattern.test(token.slice(tokenPrefix.length))) throw new HttpError(401, "The review credential is invalid.");
+  return identityForReviewToken(env, authorization.slice(7));
+}
+
+export async function identityForReviewToken(env: AppEnv, token: unknown): Promise<ReviewIdentity> {
+  if (typeof token !== "string" || !token.startsWith(tokenPrefix) || !secretPattern.test(token.slice(tokenPrefix.length))) {
+    throw new HttpError(401, "Use the access token returned by redeem_review_code.");
+  }
   const grant = await env.DB.prepare(`SELECT h.user_id, h.document_id, h.connection_id
     FROM review_handoffs h JOIN review_grants g ON g.connection_id = h.connection_id AND g.document_id = h.document_id
     WHERE h.token_hash = ?`).bind(await sha256(token))

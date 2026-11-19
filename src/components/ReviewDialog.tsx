@@ -5,6 +5,8 @@ import { reviewLaunchers, reviewLaunchUrl, type DirectAssistant } from "../lib/r
 import type { ReviewConnection } from "../types";
 import { AssistantLogo } from "./AssistantLogo";
 
+type ReviewClipboardItem = "request" | "url" | "chatgpt-url";
+
 type Props = {
   documentId: string;
   prompt: string;
@@ -28,10 +30,11 @@ export function ReviewDialog({ documentId, prompt, handoffPrompt, handoffError, 
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accessNotice, setAccessNotice] = useState<string | null>(null);
-  const [copied, setCopied] = useState<"request" | "url" | null>(null);
+  const [copied, setCopied] = useState<ReviewClipboardItem | null>(null);
   const [manual, setManual] = useState<string | null>(null);
   const requestVersion = useRef(0);
   const endpoint = new URL("/mcp", window.location.origin).href;
+  const chatgptEndpoint = new URL("/mcp/review", window.location.origin).href;
 
   const refresh = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -65,17 +68,17 @@ export function ReviewDialog({ documentId, prompt, handoffPrompt, handoffError, 
     didFocusConnection.current = true;
   }, [connections]);
 
-  async function copy(what: "request" | "url") {
+  async function copy(what: ReviewClipboardItem) {
     setError(null);
     setAccessNotice(null);
-    const text = what === "request" ? handoffPrompt : endpoint;
+    const text = what === "request" ? handoffPrompt : what === "chatgpt-url" ? chatgptEndpoint : endpoint;
     if (!text) return;
     const writing = writeToClipboard(what, text);
     if (what === "request") onRenewHandoff();
     setError(await writing);
   }
 
-  async function writeToClipboard(what: "request" | "url", text: string): Promise<string | null> {
+  async function writeToClipboard(what: ReviewClipboardItem, text: string): Promise<string | null> {
     setCopied(null);
     try {
       await navigator.clipboard.writeText(text);
@@ -185,7 +188,9 @@ export function ReviewDialog({ documentId, prompt, handoffPrompt, handoffError, 
         </section>
         <details className="review-access">
           <summary>Manual connector setup</summary>
-          <p className="sharing-note">For assistants that require a connector, add this server in the assistant’s settings. For Muse Code, add a remote MCP server and sign in with <code>muse mcp login</code>.</p>
+          <p className="sharing-note">In ChatGPT Web, add a custom MCP server called Human Penned using this address and choose <strong>No authentication</strong>. Select it with <code>@</code> in your chat. The review code grants access to the draft.</p>
+          <div className="review-server-address"><code>{chatgptEndpoint}</code><button className="button" onClick={() => void copy("chatgpt-url")}>{copied === "chatgpt-url" ? "Copied" : "Copy ChatGPT address"}</button></div>
+          <p className="sharing-note">For OAuth connectors, use the address below. In Muse Code, add it as a remote MCP server and sign in with <code>muse mcp login</code>.</p>
           <div className="review-server-address"><code>{endpoint}</code><button className="button" onClick={() => void copy("url")}>{copied === "url" ? "Copied" : "Copy server address"}</button></div>
         </details>
         {error && <p className="notice notice--error" role="alert">{error}</p>}

@@ -66,6 +66,8 @@ In the feather menu, choose **Review with…**. The assistant links pass the rev
 
 The request includes a one-use review code and a private document link. Assistants with HTTP or terminal tools can redeem the code and use MCP directly. They can read the saved draft and post feedback on follow-ups until you choose **Disable access**. Assistants that require a configured connector can use **Manual connector setup** in the feather menu.
 
+In ChatGPT Web, add `https://humanpenned.com/mcp/review` as a custom MCP server named Human Penned and choose **No authentication**. Select the plugin with `@` in the chat. It uses the review code from the prompt to grant draft access.
+
 The assistant can read and search the saved draft, review changes since its last pass, and leave inline comments or small proposed corrections. Select an assistant’s name on an inline comment to see its access settings for the draft. Only the writer can accept a correction. The save records its AI-assisted provenance and updates the suggestion together. See [the review tool contract](docs/assistant-boundary.md).
 
 `npm run test:review` exercises the built Worker using an isolated D1 database, KV, and Durable Object. It needs no real Google login, model credits, or production resources. Apply pending D1 migrations before deploying. Wrangler provisions the `OAUTH_KV` binding on the first deploy.

@@ -39,12 +39,13 @@ export function reviewRequest(origin: string, documentId: string, documentTitle:
   const server = new URL("/mcp", origin);
   const title = documentTitle.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]+/gu, " ").trim() || "Untitled";
   const access = code
-    ? `First redeem review code ${code} via POST ${new URL("/api/review/redeem", origin).href} (JSON field code). Use your HTTP or terminal tool. Use the returned Bearer token on ${server.href} for MCP calls and keep it private for follow-ups.`
+    ? `Review code: ${code}. If available, call redeem_review_code and pass its access_token to the review tools. Otherwise try connected MCP, or POST the code in a JSON code field to ${new URL("/api/review/redeem", origin).href} and use its Bearer token on ${server.href}. Keep the token private.`
     : `If you need to connect Human Penned, its MCP server is ${server.href}. Ask me to approve access to this draft if needed.`;
-  return `Review my latest changes in Human Penned: ${draft.href}\n` +
-    `Draft title: ${JSON.stringify(title)}\nIf this is a new chat, use the draft title when naming it.\n` +
-    "Leave actionable inline comments and small one-click corrections using the Human Penned MCP tools. " +
-    "Use identify_reviewer with your display name if you know it. " + access;
+  return `${title}\n\nReview my latest changes: ${draft.href}\n` +
+    "If this is a new chat, use the draft title as its name.\n" +
+    "Use Human Penned MCP to read and review. Do not open the draft in a browser.\n" +
+    access + " If you still lack MCP access, report the blocker and stop.\n" +
+    "Use identify_reviewer with your display name if you know it. Leave actionable inline comments and small one-click corrections.";
 }
 
 export function reviewLaunchUrl(assistant: DirectAssistant | WebAssistant, prompt: string): string {

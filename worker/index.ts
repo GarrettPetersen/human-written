@@ -25,7 +25,7 @@ import {
 import { isReviewProtocolPath, reviewOAuth } from "./review-oauth";
 import { reviewAccess } from "./review-access";
 import { issueReviewHandoff, redeemReviewHandoff, reviewHandoffIdentity } from "./review-handoffs";
-import { serveReviewMcp } from "./review-mcp";
+import { serveReviewCodeMcp, serveReviewMcp } from "./review-mcp";
 import { listSuggestions, updateSuggestion } from "./review-suggestions";
 import { dashboard } from "./dashboard";
 import { HttpError, json, methodNotAllowed } from "./http";
@@ -196,6 +196,7 @@ export default {
   async fetch(request: Request, env: AppEnv, context: ExecutionContext): Promise<Response> {
     try {
       const url = new URL(request.url);
+      if (url.pathname === "/mcp/review") return await serveReviewCodeMcp(request, env, context);
       if (url.pathname === "/mcp") {
         const identity = await reviewHandoffIdentity(request, env);
         if (identity) return await serveReviewMcp(request, env, identity, context);

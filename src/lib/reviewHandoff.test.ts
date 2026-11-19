@@ -26,7 +26,8 @@ describe("external review handoff", () => {
     const request = reviewRequest(origin, id, "Fan Ye & the Later Han");
     expect(request).toContain(`${origin}/documents/${id}`);
     expect(request).toContain(`${origin}/mcp`);
-    expect(request).toContain('Draft title: "Fan Ye & the Later Han"\nIf this is a new chat, use the draft title when naming it.');
+    expect(request.startsWith("Fan Ye & the Later Han\n\n")).toBe(true);
+    expect(request).toContain("If this is a new chat, use the draft title as its name.");
     expect(request).toContain("Use identify_reviewer with your display name");
     for (const assistant of directAssistants) {
       const url = new URL(reviewLaunchUrl(assistant.id, request));
@@ -46,23 +47,34 @@ describe("external review handoff", () => {
     ["chatgpt-web", "https://chatgpt.com/", "prompt"],
     ["claude-web", "https://claude.ai/new", "q"],
   ] as const)("preserves the full request for %s", (assistant, destination, parameter) => {
-    const request = reviewRequest(origin, id, 'Fan Ye & the Later Han + 漢 #1');
+    const title = "Fan Ye & the Later Han + 漢 #1";
+    const request = reviewRequest(origin, id, title, "a".repeat(43));
     const url = new URL(reviewLaunchUrl(assistant, request));
     expect(url.origin + url.pathname).toBe(destination);
     expect(Array.from(url.searchParams.entries())).toEqual([[parameter, request]]);
+    expect(url.searchParams.get(parameter)?.split("\n", 1)).toEqual([title]);
   });
 
   it("keeps the title on one line and handles an untitled draft", () => {
-    expect(reviewRequest(origin, id, '  Essay\n“A title” 📚  ')).toContain('Draft title: "Essay “A title” 📚"\n');
-    expect(reviewRequest(origin, id, " \n ")).toContain('Draft title: "Untitled"\n');
+    expect(reviewRequest(origin, id, "  Essay\n“A title” 📚  ").split("\n", 1)).toEqual(["Essay “A title” 📚"]);
+    expect(reviewRequest(origin, id, " \n ").split("\n", 1)).toEqual(["Untitled"]);
   });
 
-  it("fits Grok Bot's prompt limit even when the maximum-length title needs escaping", () => {
+  it("fits Grok Bot's prompt limit with a maximum-length title and review code", () => {
     const code = "a".repeat(43);
     const prompt = reviewRequest(origin, id, '"'.repeat(180), code);
     expect(prompt.length).toBeLessThanOrEqual(1000);
     const link = new URL(reviewLaunchUrl("grok-bot", prompt));
-    expect(link.searchParams.get("text")).toContain(`redeem review code ${code} via POST ${origin}/api/review/redeem`);
+    expect(link.searchParams.get("text")).toContain(`Review code: ${code}.`);
+    expect(link.searchParams.get("text")).toContain(`${origin}/api/review/redeem`);
     expect(link.searchParams.get("text")).not.toContain("Ask me to approve");
+  });
+
+  it("requires MCP to read the draft and prefers connected tools before redemption", () => {
+    const prompt = reviewRequest(origin, id, "Review draft", "a".repeat(43));
+    expect(prompt).toContain("Use Human Penned MCP to read and review. Do not open the draft in a browser.");
+    expect(prompt).toContain("If you still lack MCP access, report the blocker and stop.");
+    expect(prompt).toContain("If available, call redeem_review_code and pass its access_token to the review tools.");
+    expect(prompt.indexOf("Otherwise try connected MCP")).toBeLessThan(prompt.indexOf("POST the code"));
   });
 });

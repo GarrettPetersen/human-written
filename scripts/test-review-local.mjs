@@ -93,10 +93,10 @@ try {
   }), 200)).json();
 
   let id = 0;
-  async function rpc(method, params, accessToken = token.access_token) {
-    const response = await expectStatus(await call("/mcp", {
+  async function rpc(method, params, accessToken = token.access_token, endpoint = "/mcp") {
+    const response = await expectStatus(await call(endpoint, {
       method: "POST", headers: { ...jsonHeaders, accept: "application/json, text/event-stream",
-        authorization: `Bearer ${accessToken}`, "MCP-Protocol-Version": "2025-11-25" },
+        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}), "MCP-Protocol-Version": "2025-11-25" },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
     }), 200);
     const envelope = response.headers.get("content-type").includes("text/event-stream")
@@ -109,6 +109,7 @@ try {
   assert.match(initialization.instructions, /identify_reviewer/);
   const catalog = await rpc("tools/list", {});
   assert.deepEqual(catalog.tools.map(({ name }) => name).sort(), ["identify_reviewer", "post_feedback", "read_changes", "read_document", "search_document"]);
+  assert.equal(catalog.tools.find(({ name }) => name === "read_document").inputSchema.properties.access_token, undefined);
   const tool = (name, args = {}) => rpc("tools/call", { name, arguments: { document_url: documentUrl, ...args } });
   const accessPath = `/api/documents/${draft}/review-access`;
   async function readAccess() {
@@ -246,8 +247,35 @@ try {
     method: "POST", headers: { ...jsonHeaders, authorization: `Bearer ${grant.access_token}` },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
   }), 401);
+
+  const connector = (method, params) => rpc(method, params, null, "/mcp/review");
+  const connectorTool = (name, args) => connector("tools/call", { name, arguments: args });
+  const connectorInit = await connector("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Connector test", version: "1" } });
+  assert.match(connectorInit.instructions, /redeem_review_code/);
+  const connectorTools = (await connector("tools/list", {})).tools;
+  assert.ok(connectorTools.some(({ name }) => name === "redeem_review_code"));
+  for (const { inputSchema } of connectorTools.filter(({ name }) => name !== "redeem_review_code")) {
+    assert.ok(inputSchema.required.includes("access_token"));
+  }
+  assert.ok((await connectorTool("read_document", { document_url: documentUrl })).isError);
+  assert.ok((await connectorTool("redeem_review_code", { code })).isError);
+  const connectorCode = (await (await expectStatus(await issue(), 200)).json()).code;
+  const connectorCredentials = (await connectorTool("redeem_review_code", { code: connectorCode })).structuredContent;
+  assert.equal(connectorCredentials.document_url, documentUrl);
+  await expectStatus(await redeem(connectorCode), 403);
+  const connectorDraft = { document_url: documentUrl, access_token: connectorCredentials.access_token };
+  assert.ok((await connectorTool("read_document", { ...connectorDraft, document_url: otherUrl })).isError);
+  const connectorRead = (await connectorTool("read_document", connectorDraft)).structuredContent;
+  assert.equal(connectorRead.text, initialText.replace("tpye", "type"));
+  assert.equal((await connectorTool("identify_reviewer", { ...connectorDraft, display_name: "Web connector" })).structuredContent.display_name, "Web connector");
+  const connectorPost = await connectorTool("post_feedback", { ...connectorDraft, revision: connectorRead.revision,
+    suggestions: [{ category: "clarity", quote: "myself", explanation: "Check whether this emphasis is needed." }] });
+  assert.equal(connectorPost.structuredContent?.posted, 1, JSON.stringify(connectorPost));
+  const webConnection = (await readAccess()).find(({ label }) => label === "Web connector");
+  await setAccess(draft, false, webConnection.id);
+  assert.ok((await connectorTool("read_document", connectorDraft)).isError);
   editorSocket.close();
-  console.log("Passed local OAuth, one-use review codes, MCP discovery, draft isolation, feedback, AI provenance, follow-ups and revocation checks.");
+  console.log("Passed OAuth, HTTP and connector review-code redemption, draft isolation, feedback, AI provenance, follow-ups and revocation checks.");
 } finally {
   await worker.dispose();
 }

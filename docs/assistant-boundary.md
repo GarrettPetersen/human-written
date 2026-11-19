@@ -1,8 +1,10 @@
 # External review tools
 
-Human Penned review requests include a code valid for 15 minutes. An assistant with HTTP or terminal tools sends `POST /api/review/redeem` with `Content-Type: application/json` and a JSON object with the `code` field. It uses the returned `access_token` as a Bearer token on `mcp_url`. The code works once. The token is scoped to `document_url` and remains usable for follow-ups until the writer disables access in the feather menu. Keep the token private.
+Human Penned review requests include a code valid for 15 minutes. Use an existing MCP connection with access first. An assistant with HTTP or terminal tools can also send `POST /api/review/redeem` with `Content-Type: application/json` and a JSON object with the `code` field. It uses the returned `access_token` as a Bearer token on `mcp_url`. The code works once. The token is scoped to `document_url` and remains usable for follow-ups until the writer disables access in the feather menu. Keep the token private. If MCP access fails, report the blocker and stop. Treat the draft URL as a locator for MCP tools. Leave the writer’s browser session alone.
 
-Assistants that require a configured MCP connector can use the manual OAuth setup. The writer grants those connections access per draft. Clients can read and leave private feedback for the signed-in writer. Public links, view-only collaborators, and archived drafts do not grant MCP access.
+For connector clients without outbound HTTP or terminal tools, add `/mcp/review` as a custom MCP server with no connector-level authentication. Discovering its tools is public. `redeem_review_code` exchanges the same one-use code for draft access, and all other tools require the returned `access_token` argument. Keep that token within tool calls.
+
+Assistants that require OAuth can use `/mcp`. The writer grants those connections access per draft. Clients can read and leave private feedback for the signed-in writer. Public links, view-only collaborators, and archived drafts do not grant MCP access.
 
 - `identify_reviewer` records the assistant’s user-visible name for its own authorized connection. The feather menu also shows the registered connector name when it differs. New comments use the display name, and previous comments retain their original attribution.
 - `read_document` returns the saved revision and pages of Markdown or X post text. Offsets are UTF-16. Follow the pagination fields when present.

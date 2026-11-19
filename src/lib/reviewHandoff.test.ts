@@ -1,9 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { directAssistants, reviewLaunchUrl, reviewRequest } from "./reviewHandoff";
+import { directAssistants, directAssistantsForDevice, isMobileReviewDevice, reviewLaunchers, reviewLaunchUrl, reviewRequest } from "./reviewHandoff";
 
 describe("external review handoff", () => {
   const origin = "https://humanpenned.test";
   const id = "00000000-0000-4000-8000-000000000000";
+
+  it.each([
+    ["iPhone", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_4 like Mac OS X) AppleWebKit/605.1.15", maxTouchPoints: 5 }, true],
+    ["iPad in desktop mode", { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15", maxTouchPoints: 5 }, true],
+    ["Android tablet", { userAgent: "Mozilla/5.0 (Linux; Android 16; Pixel Tablet) Chrome/142.0.0.0", maxTouchPoints: 5, userAgentData: { mobile: false } }, true],
+    ["Android with desktop user agent", { userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/142.0.0.0", maxTouchPoints: 5, userAgentData: { mobile: false, platform: "Android" } }, true],
+    ["macOS", { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15", maxTouchPoints: 0 }, false],
+    ["Windows touchscreen", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0.0.0", maxTouchPoints: 10 }, false],
+  ] as const)("detects mobile correctly on %s", (_platform, device, expected) => {
+    expect(isMobileReviewDevice(device)).toBe(expected);
+  });
+
+  it("offers mobile app links and omits desktop-only favorites on phones and tablets", () => {
+    expect(reviewLaunchers(true).map(({ name }) => name)).toEqual(["Grok Bot", "Claude", "ChatGPT"]);
+    expect(directAssistantsForDevice(true).map(({ id }) => id)).toEqual(["grok-bot"]);
+    expect(reviewLaunchers(false).map(({ name }) => name)).toEqual(["Grok Bot", "Codex", "Claude Desktop", "Claude Web", "ChatGPT Web"]);
+  });
 
   it("passes the draft title, private locator and server address to desktop assistants", () => {
     const request = reviewRequest(origin, id, "Fan Ye & the Later Han");

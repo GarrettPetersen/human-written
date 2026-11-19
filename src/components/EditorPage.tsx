@@ -26,7 +26,7 @@ import { parseThread, threadAsText } from "../lib/thread";
 import { useRevisionStream } from "../lib/useRevisionStream";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery";
 import { onAppUpdateAvailable } from "../lib/useAppFreshness";
-import { directAssistants, reviewLaunchUrl, reviewRequest, type DirectAssistant } from "../lib/reviewHandoff";
+import { directAssistantsForDevice, isMobileReviewDevice, reviewLaunchUrl, reviewRequest, type DirectAssistant } from "../lib/reviewHandoff";
 import type { AssistantSuggestion, DocumentRecord, PasteRange, ProvenanceEvent, ThreadBlock } from "../types";
 import { AssistantLogo } from "./AssistantLogo";
 import { ReviewDialog } from "./ReviewDialog";
@@ -69,9 +69,10 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState<{ connectionId: string | null } | null>(null);
   const [reviewSaveError, setReviewSaveError] = useState<string | null>(null);
+  const mobileReview = isMobileReviewDevice(navigator);
   const [preferredAssistant, setPreferredAssistant] = useState(() => {
     const stored = localStorage.getItem("humanpenned-review-assistant");
-    return directAssistants.find((assistant) => assistant.id === stored) ?? null;
+    return directAssistantsForDevice(mobileReview).find((assistant) => assistant.id === stored) ?? null;
   });
   const [geometryVersion, setGeometryVersion] = useState(0);
   const draftRef = useRef<DocumentRecord | null>(null);
@@ -407,7 +408,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
 
   function rememberAssistant(id: DirectAssistant) {
     localStorage.setItem("humanpenned-review-assistant", id);
-    setPreferredAssistant(directAssistants.find((assistant) => assistant.id === id) ?? null);
+    setPreferredAssistant(directAssistantsForDevice(mobileReview).find((assistant) => assistant.id === id) ?? null);
   }
 
   async function loadLatestVersion() {
@@ -612,7 +613,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
         {draft.accessRole === "owner" && <button className="menu-danger" onClick={() => void archive()}><Archive size={16} /> Archive</button>}
       </FloatingMenu>
 
-      {reviewOpen && <ReviewDialog documentId={id} prompt={reviewPrompt} ready={savedForReview}
+      {reviewOpen && <ReviewDialog documentId={id} prompt={reviewPrompt} mobile={mobileReview} ready={savedForReview}
         focusedConnectionId={reviewOpen.connectionId}
         saveError={reviewSaveError ?? (saveState === "error" ? saveError : null)} onRetry={prepareReview}
         onChoose={rememberAssistant} onClose={() => setReviewOpen(null)} />}

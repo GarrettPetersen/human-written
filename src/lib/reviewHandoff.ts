@@ -1,11 +1,38 @@
 export const directAssistants = [
-  { id: "grok-bot", name: "Grok Bot", brand: "grok-bot" },
-  { id: "codex", name: "Codex", brand: "codex" },
-  { id: "claude-desktop", name: "Claude Desktop", brand: "claude" },
+  { id: "grok-bot", name: "Grok Bot", brand: "grok-bot", desktopOnly: false },
+  { id: "codex", name: "Codex", brand: "codex", desktopOnly: true },
+  { id: "claude-desktop", name: "Claude Desktop", brand: "claude", desktopOnly: true },
+] as const;
+
+const webAssistants = [
+  { id: "claude-web", name: "Claude Web", mobileName: "Claude", brand: "claude" },
+  { id: "chatgpt-web", name: "ChatGPT Web", mobileName: "ChatGPT", brand: "chatgpt" },
 ] as const;
 
 export type DirectAssistant = (typeof directAssistants)[number]["id"];
-export type AssistantBrand = (typeof directAssistants)[number]["brand"] | "chatgpt";
+type WebAssistant = (typeof webAssistants)[number]["id"];
+export type AssistantBrand = (typeof directAssistants | typeof webAssistants)[number]["brand"];
+
+type ReviewDevice = Pick<Navigator, "userAgent" | "maxTouchPoints"> & {
+  userAgentData?: { mobile?: boolean; platform?: string };
+};
+
+export function isMobileReviewDevice(device: ReviewDevice): boolean {
+  return device.userAgentData?.mobile === true || device.userAgentData?.platform === "Android" ||
+    /\b(?:Android|iPhone|iPad|iPod)\b/i.test(device.userAgent) ||
+    (/\bMacintosh\b/i.test(device.userAgent) && device.maxTouchPoints > 1);
+}
+
+export function directAssistantsForDevice(mobile: boolean) {
+  return directAssistants.filter((assistant) => !mobile || !assistant.desktopOnly);
+}
+
+export function reviewLaunchers(mobile: boolean) {
+  return [
+    ...directAssistantsForDevice(mobile).map(({ id, brand, name }) => ({ id, brand, name, web: false as const })),
+    ...webAssistants.map(({ id, brand, name, mobileName }) => ({ id, brand, name: mobile ? mobileName : name, web: true as const })),
+  ];
+}
 
 export function reviewRequest(origin: string, documentId: string, documentTitle: string): string {
   const draft = new URL(`/documents/${encodeURIComponent(documentId)}`, origin);
@@ -18,7 +45,7 @@ export function reviewRequest(origin: string, documentId: string, documentTitle:
     `If you need to connect Human Penned, its MCP server is ${server.href}. Ask me to approve access to this draft if needed.`;
 }
 
-export function reviewLaunchUrl(assistant: DirectAssistant | "claude-web" | "chatgpt-web", prompt: string): string {
+export function reviewLaunchUrl(assistant: DirectAssistant | WebAssistant, prompt: string): string {
   const text = encodeURIComponent(assistant === "grok-bot" ? prompt.replace(/\r\n?|\n/g, " ") : prompt);
   switch (assistant) {
     case "grok-bot": return `grokbot://app/v1/prompt?text=${text}`;

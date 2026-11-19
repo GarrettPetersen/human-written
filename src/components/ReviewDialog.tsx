@@ -1,19 +1,14 @@
 import { ArrowUpRight, Check, Clipboard, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { directAssistants, reviewLaunchUrl, type DirectAssistant } from "../lib/reviewHandoff";
+import { reviewLaunchers, reviewLaunchUrl, type DirectAssistant } from "../lib/reviewHandoff";
 import type { ReviewConnection } from "../types";
 import { AssistantLogo } from "./AssistantLogo";
-
-const assistantLaunchers = [
-  ...directAssistants,
-  { id: "claude-web", name: "Claude Web", brand: "claude", web: true },
-  { id: "chatgpt-web", name: "ChatGPT Web", brand: "chatgpt", web: true },
-] as const;
 
 type Props = {
   documentId: string;
   prompt: string;
+  mobile: boolean;
   ready: boolean;
   saveError: string | null;
   focusedConnectionId: string | null;
@@ -22,7 +17,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function ReviewDialog({ documentId, prompt, ready, saveError, focusedConnectionId, onRetry, onChoose, onClose }: Props) {
+export function ReviewDialog({ documentId, prompt, mobile, ready, saveError, focusedConnectionId, onRetry, onChoose, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const focusedConnection = useRef<HTMLDivElement>(null);
   const didFocusConnection = useRef(false);
@@ -129,16 +124,15 @@ export function ReviewDialog({ documentId, prompt, ready, saveError, focusedConn
         <p className="sharing-note">Ask for inline feedback on the saved draft. You choose which edits to accept.</p>
         {!ready && <p role="status">{saveError ?? "Saving the draft…"} {saveError && <button className="button" onClick={onRetry}>Retry save</button>}</p>}
         {ready && <div className="review-handoff">
-          {assistantLaunchers.map((assistant) => {
-            const web = "web" in assistant;
-            return <a key={assistant.id} className="button" href={reviewLaunchUrl(assistant.id, prompt)}
-              target={web ? "_blank" : undefined} rel={web ? "noreferrer" : undefined}
-              onClick={web ? undefined : () => onChoose(assistant.id)}>
+          {reviewLaunchers(mobile).map((assistant) => (
+            <a key={assistant.id} className="button" href={reviewLaunchUrl(assistant.id, prompt)}
+              target={assistant.web && !mobile ? "_blank" : undefined} rel={assistant.web ? "noreferrer" : undefined}
+              onClick={assistant.web ? undefined : () => onChoose(assistant.id)}>
               <AssistantLogo brand={assistant.brand} />
               <span>{assistant.name}</span>
               <ArrowUpRight className="review-handoff__arrow" size={15} aria-hidden="true" />
-            </a>;
-          })}
+            </a>
+          ))}
           <button className="button" disabled={working} onClick={() => void copy("request")}>
             <span className="review-handoff__copy" aria-hidden="true">{copied === "request" ? <Check size={17} /> : <Clipboard size={17} />}</span>
             <span>Copy review request</span>

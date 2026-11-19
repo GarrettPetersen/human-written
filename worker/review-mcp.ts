@@ -30,11 +30,10 @@ type ReviewDocument = Pick<DocumentRow, "id" | "kind" | "title" | "content" | "r
   label: string;
 };
 
-export function serveReviewMcp(request: Request, env: AppEnv, context: ExecutionContext<ReviewIdentity>) {
+export function serveReviewMcp(request: Request, env: AppEnv, identity: ReviewIdentity | undefined, context: Pick<ExecutionContext, "waitUntil">) {
   const origin = new URL(request.url).origin;
   const callerOrigin = request.headers.get("origin");
   if (callerOrigin !== null && callerOrigin !== origin) return json({ error: "Origin not allowed." }, { status: 403 });
-  const identity = context.props;
   if (!identity?.userId || !identity.connectionId) throw new Error("An authorized MCP request is missing its connection.");
   return createMcpHandler(() => reviewServer(env, identity, origin, context), {
     maxRequestBodySize: 64 * 1024,
@@ -160,6 +159,9 @@ export function reviewServer(env: AppEnv, identity: ReviewIdentity, origin: stri
   async function withDraft(url: string, action: (document: ReviewDocument) => Promise<object>) {
     try {
       const documentId = reviewDocumentId(url, origin);
+      if (identity.documentId !== undefined && identity.documentId !== documentId) {
+        throw new HttpError(403, "This review credential is scoped to the draft in the review request.");
+      }
       const draft = await env.DB.prepare(`SELECT documents.id, kind, title, content, revision,
         last_event_sequence, reviewed_sequence, ${reviewDisplayName} AS label ${grantedDocument}`)
         .bind(identity.connectionId, identity.userId, documentId).first<ReviewDocument>();

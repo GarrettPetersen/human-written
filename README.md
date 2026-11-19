@@ -62,9 +62,9 @@ The verifier reports the final text as typed, externally pasted inside quotation
 
 ## Review with your own assistant
 
-In the feather menu, choose **Review with…**. The assistant links pass the review request to the selected app. On phones and tablets, **ChatGPT** and **Claude** use app links that can open the installed app or continue in the browser. **Grok Bot** opens your primary Bot’s chat and prefills an empty message box. Choose **Copy review request** to paste into an existing conversation or Muse Code.
+In the feather menu, choose **Review with…**. The assistant links pass the review request to the selected app. On phones and tablets, **ChatGPT** and **Claude** use app links that can open the installed app or continue in the browser. **Grok Bot** opens your primary Bot’s existing chat and prefills an empty message box. For a separate Grok Bot conversation, use **Copy review request** and paste it into the new Bot’s chat. You can also paste the request into Muse Code.
 
-The request carries a private document link. Connect the assistant to the MCP endpoint (`https://humanpenned.com/mcp` in production) once. For another draft, choose **Allow and copy request** next to a connected assistant. It can read the saved draft and post feedback on follow-ups until you choose **Disable access**. Browser ChatGPT requires a supported MCP plugin or custom connector for the account.
+The request includes a one-use review code and a private document link. Assistants with HTTP or terminal tools can redeem the code and use MCP directly. They can read the saved draft and post feedback on follow-ups until you choose **Disable access**. Assistants that require a configured connector can use **Manual connector setup** in the feather menu.
 
 The assistant can read and search the saved draft, review changes since its last pass, and leave inline comments or small proposed corrections. Select an assistant’s name on an inline comment to see its access settings for the draft. Only the writer can accept a correction. The save records its AI-assisted provenance and updates the suggestion together. See [the review tool contract](docs/assistant-boundary.md).
 

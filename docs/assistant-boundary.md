@@ -1,6 +1,8 @@
 # External review tools
 
-Connect Human Penned with the writer’s own MCP client. Authentication uses OAuth with the writer’s existing Human Penned account. The writer explicitly grants a connected client access per draft and can revoke it in the feather menu. Clients can read and leave private feedback for the signed-in writer. Public links, view-only collaborators, and archived drafts do not grant MCP access.
+Human Penned review requests include a code valid for 15 minutes. An assistant with HTTP or terminal tools sends `POST /api/review/redeem` with `Content-Type: application/json` and a JSON object with the `code` field. It uses the returned `access_token` as a Bearer token on `mcp_url`. The code works once. The token is scoped to `document_url` and remains usable for follow-ups until the writer disables access in the feather menu. Keep the token private.
+
+Assistants that require a configured MCP connector can use the manual OAuth setup. The writer grants those connections access per draft. Clients can read and leave private feedback for the signed-in writer. Public links, view-only collaborators, and archived drafts do not grant MCP access.
 
 - `identify_reviewer` records the assistant’s user-visible name for its own authorized connection. The feather menu also shows the registered connector name when it differs. New comments use the display name, and previous comments retain their original attribution.
 - `read_document` returns the saved revision and pages of Markdown or X post text. Offsets are UTF-16. Follow the pagination fields when present.

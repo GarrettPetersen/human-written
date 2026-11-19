@@ -17,7 +17,7 @@ import {
 
 type Position = { x: number; y: number };
 
-export function FloatingMenu({ children }: { children: ReactNode }) {
+export function FloatingMenu({ children, onOpenChange }: { children: ReactNode; onOpenChange?: (open: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [coasting, setCoasting] = useState(false);
@@ -175,6 +175,7 @@ export function FloatingMenu({ children }: { children: ReactNode }) {
   function changeOpen(next: boolean) {
     if (next === open) return;
     setOpen(next);
+    onOpenChange?.(next);
     setFeatherMotion(next ? "opening" : "closing");
   }
 

@@ -2,7 +2,7 @@ import { accessibleDocument } from "./documents";
 import { HttpError, json, methodNotAllowed, readJson } from "./http";
 import type { AppEnv } from "./types";
 
-export type ReviewIdentity = { userId: string; connectionId: string };
+export type ReviewIdentity = { userId: string; connectionId: string; documentId?: string };
 
 export const activeReviewDocument = `documents.archived_at IS NULL AND (
   documents.user_id = review_connections.user_id OR EXISTS (
@@ -27,20 +27,27 @@ export async function reviewableDocument(env: AppEnv, userId: string, documentId
   return document;
 }
 
+export function requireReviewOrigin(request: Request) {
+  if (request.headers.get("origin") !== new URL(request.url).origin) {
+    throw new HttpError(403, "Change assistant access from Human Penned.");
+  }
+}
+
 export async function reviewAccess(request: Request, env: AppEnv, userId: string, documentId: string) {
   await reviewableDocument(env, userId, documentId);
   if (request.method === "PATCH") {
-    if (request.headers.get("origin") !== new URL(request.url).origin) {
-      throw new HttpError(403, "Change assistant access from Human Penned.");
-    }
+    requireReviewOrigin(request);
     const body = await readJson<{ connectionId?: unknown; allowed?: unknown } | null>(request);
     if (typeof body?.connectionId !== "string" || typeof body.allowed !== "boolean") {
       throw new HttpError(400, "Choose a connected assistant and an access setting.");
     }
-    const owned = await env.DB.prepare("SELECT id FROM review_connections WHERE id = ? AND user_id = ?")
-      .bind(body.connectionId, userId).first();
+    const owned = await env.DB.prepare(`SELECT c.id, h.connection_id IS NOT NULL AS one_click
+      FROM review_connections c LEFT JOIN review_handoffs h ON h.connection_id = c.id
+      WHERE c.id = ? AND c.user_id = ? AND (h.document_id IS NULL OR h.document_id = ?)`)
+      .bind(body.connectionId, userId, documentId).first<{ id: string; one_click: number }>();
     if (!owned) throw new HttpError(404, "Assistant connection not found.");
     if (body.allowed) {
+      if (owned.one_click === 1) throw new HttpError(409, "Open a new review request to grant this assistant access again.");
       await env.DB.prepare(`INSERT INTO review_grants (connection_id, document_id)
         SELECT review_connections.id, documents.id FROM review_connections CROSS JOIN documents
         WHERE review_connections.id = ? AND review_connections.user_id = ? AND documents.id = ?
@@ -56,11 +63,14 @@ export async function reviewAccess(request: Request, env: AppEnv, userId: string
 
   const { results } = await env.DB.prepare(`SELECT review_connections.id, ${reviewDisplayName} AS label,
     review_connections.label AS client_label,
+    review_handoffs.connection_id IS NOT NULL AS one_click,
     review_grants.document_id IS NOT NULL AS allowed
     FROM review_connections LEFT JOIN review_grants ON review_grants.connection_id = review_connections.id
       AND review_grants.document_id = ?
-    WHERE user_id = ? ORDER BY label, review_connections.id`).bind(documentId, userId)
-    .all<{ id: string; label: string; client_label: string; allowed: number }>();
-  return json({ connections: results.map(({ id, label, client_label, allowed }) =>
-    ({ id, label, clientLabel: client_label, allowed: allowed === 1 })) });
+    LEFT JOIN review_handoffs ON review_handoffs.connection_id = review_connections.id
+    WHERE review_connections.user_id = ? AND (review_handoffs.document_id IS NULL OR review_handoffs.document_id = ?)
+    ORDER BY label, review_connections.id`).bind(documentId, userId, documentId)
+    .all<{ id: string; label: string; client_label: string; allowed: number; one_click: number }>();
+  return json({ connections: results.map(({ id, label, client_label, allowed, one_click }) =>
+    ({ id, label, clientLabel: client_label, allowed: allowed === 1, oneClick: one_click === 1 })) });
 }

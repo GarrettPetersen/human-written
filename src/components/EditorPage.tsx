@@ -27,6 +27,7 @@ import { useRevisionStream } from "../lib/useRevisionStream";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery";
 import { onAppUpdateAvailable } from "../lib/useAppFreshness";
 import { directAssistantsForDevice, isMobileReviewDevice, reviewLaunchUrl, reviewRequest, type DirectAssistant } from "../lib/reviewHandoff";
+import { useReviewHandoff } from "../lib/useReviewHandoff";
 import type { AssistantSuggestion, DocumentRecord, PasteRange, ProvenanceEvent, ThreadBlock } from "../types";
 import { AssistantLogo } from "./AssistantLogo";
 import { ReviewDialog } from "./ReviewDialog";
@@ -68,6 +69,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const [suggestions, setSuggestions] = useState<AssistantSuggestion[]>([]);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState<{ connectionId: string | null } | null>(null);
+  const [reviewMenuOpen, setReviewMenuOpen] = useState(false);
   const [reviewSaveError, setReviewSaveError] = useState<string | null>(null);
   const mobileReview = isMobileReviewDevice(navigator);
   const [preferredAssistant, setPreferredAssistant] = useState(() => {
@@ -503,6 +505,9 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const pastedSpanCount = draft?.pastedRanges.filter((range) => range.sourceKind === undefined || range.sourceKind === "external").length ?? 0;
   const aiSpanCount = draft?.pastedRanges.filter((range) => range.sourceKind === "ai").length ?? 0;
   const spellcheckedSpanCount = draft?.pastedRanges.filter((range) => range.sourceKind === "spellcheck").length ?? 0;
+  const savedForReview = saveState === "saved" && !pendingEvents.current.length && !savePromise.current;
+  const handoff = useReviewHandoff(id, !!draft && canReview && !draft.archivedAt && savedForReview &&
+    (reviewOpen !== null || (reviewMenuOpen && preferredAssistant !== null)));
 
   if (loadError) {
     return <main className="load-state"><p className="notice notice--error">{loadError}</p><button className="button" onClick={onBack}>Back to documents</button></main>;
@@ -510,7 +515,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   if (!draft || !document) return <main className="load-state">Opening the page…</main>;
   const editable = draft.accessRole !== "viewer";
   const reviewPrompt = reviewRequest(window.location.origin, id, draft.title);
-  const savedForReview = saveState === "saved" && !pendingEvents.current.length && !savePromise.current;
+  const handoffPrompt = handoff.code ? reviewRequest(window.location.origin, id, draft.title, handoff.code) : null;
 
   return (
     <main className={`editor-page ${showPaste ? "show-paste" : "hide-paste"}`}>
@@ -595,10 +600,11 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       {toast && <div className="toast" role="status">{toast}</div>}
       {feedbackError && <div className="toast" role="alert">{feedbackError} <button onClick={() => void refreshFeedback()}>Reload feedback</button></div>}
 
-      <FloatingMenu>
+      <FloatingMenu onOpenChange={setReviewMenuOpen}>
         {editable && !draft.archivedAt && <>
-          {preferredAssistant && savedForReview && <a href={reviewLaunchUrl(preferredAssistant.id, reviewPrompt)}>
-            <AssistantLogo brand={preferredAssistant.brand} /> Review with {preferredAssistant.name}
+          {preferredAssistant && handoffPrompt && <a href={reviewLaunchUrl(preferredAssistant.id, handoffPrompt)}
+            onClick={() => window.setTimeout(handoff.renew, 0)}>
+            <AssistantLogo brand={preferredAssistant.brand} /> {preferredAssistant.id === "grok-bot" ? "Open primary Grok Bot chat" : `Review with ${preferredAssistant.name}`}
           </a>}
           <button onClick={() => openReview()}><MessageSquareText size={16} /> {preferredAssistant ? "Review & access…" : "Review with…"}</button>
         </>}
@@ -614,6 +620,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       </FloatingMenu>
 
       {reviewOpen && <ReviewDialog documentId={id} prompt={reviewPrompt} mobile={mobileReview} ready={savedForReview}
+        handoffPrompt={handoffPrompt} handoffError={handoff.error} onRenewHandoff={handoff.renew}
         focusedConnectionId={reviewOpen.connectionId}
         saveError={reviewSaveError ?? (saveState === "error" ? saveError : null)} onRetry={prepareReview}
         onChoose={rememberAssistant} onClose={() => setReviewOpen(null)} />}

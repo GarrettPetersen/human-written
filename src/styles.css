@@ -1180,7 +1180,9 @@ button.suggestion-reviewer:is(:hover, :focus-visible) { text-decoration: underli
   text-align: left;
   text-decoration: none;
 }
-.review-handoff .button:hover { background: color-mix(in srgb, var(--ink) 4%, var(--paper)); }
+.review-handoff .button:not([aria-disabled="true"], :disabled):hover { background: color-mix(in srgb, var(--ink) 4%, var(--paper)); }
+.review-handoff [aria-disabled="true"] { opacity: .5; cursor: wait; }
+.review-handoff__detail { display: block; color: var(--muted); font-size: .7rem; line-height: 1.2; }
 .review-handoff__arrow { flex: none; margin-left: auto; color: var(--muted); }
 .review-handoff__copy { display: grid; flex: none; width: 26px; place-items: center; }
 .assistant-logo {

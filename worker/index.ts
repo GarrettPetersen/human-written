@@ -24,6 +24,8 @@ import {
 } from "./documents";
 import { isReviewProtocolPath, reviewOAuth } from "./review-oauth";
 import { reviewAccess } from "./review-access";
+import { issueReviewHandoff, redeemReviewHandoff, reviewHandoffIdentity } from "./review-handoffs";
+import { serveReviewMcp } from "./review-mcp";
 import { listSuggestions, updateSuggestion } from "./review-suggestions";
 import { dashboard } from "./dashboard";
 import { HttpError, json, methodNotAllowed } from "./http";
@@ -122,6 +124,8 @@ async function api(request: Request, env: AppEnv, context: ExecutionContext): Pr
       : methodNotAllowed(["GET"]);
   }
 
+  if (pathname === "/api/review/redeem") return redeemReviewHandoff(request, env);
+
   const user = await requireUser(request, env);
   if (pathname === "/api/telemetry/preference") {
     return request.method === "PATCH"
@@ -153,6 +157,8 @@ async function api(request: Request, env: AppEnv, context: ExecutionContext): Pr
 
   const reviewAccessMatch = pathname.match(/^\/api\/documents\/([^/]+)\/review-access$/);
   if (reviewAccessMatch) return reviewAccess(request, env, user.id, decodeURIComponent(reviewAccessMatch[1]));
+  const reviewHandoffMatch = pathname.match(/^\/api\/documents\/([^/]+)\/review-handoff$/);
+  if (reviewHandoffMatch) return issueReviewHandoff(request, env, user.id, decodeURIComponent(reviewHandoffMatch[1]));
 
   const match = pathname.match(/^\/api\/documents\/([^/]+)(?:\/(archive|events|evidence|sharing|live))?$/);
   if (!match) throw new HttpError(404, "API route not found.");
@@ -190,6 +196,10 @@ export default {
   async fetch(request: Request, env: AppEnv, context: ExecutionContext): Promise<Response> {
     try {
       const url = new URL(request.url);
+      if (url.pathname === "/mcp") {
+        const identity = await reviewHandoffIdentity(request, env);
+        if (identity) return await serveReviewMcp(request, env, identity, context);
+      }
       if (isReviewProtocolPath(url.pathname)) return await reviewOAuth(url.origin).fetch(request, env, context);
       return await api(request, env, context);
     } catch (error) {

@@ -8,6 +8,9 @@ import { AssistantLogo } from "./AssistantLogo";
 type Props = {
   documentId: string;
   prompt: string;
+  handoffPrompt: string | null;
+  handoffError?: string;
+  onRenewHandoff: () => void;
   mobile: boolean;
   ready: boolean;
   saveError: string | null;
@@ -17,7 +20,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function ReviewDialog({ documentId, prompt, mobile, ready, saveError, focusedConnectionId, onRetry, onChoose, onClose }: Props) {
+export function ReviewDialog({ documentId, prompt, handoffPrompt, handoffError, onRenewHandoff, mobile, ready, saveError, focusedConnectionId, onRetry, onChoose, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const focusedConnection = useRef<HTMLDivElement>(null);
   const didFocusConnection = useRef(false);
@@ -26,7 +29,7 @@ export function ReviewDialog({ documentId, prompt, mobile, ready, saveError, foc
   const [error, setError] = useState<string | null>(null);
   const [accessNotice, setAccessNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState<"request" | "url" | null>(null);
-  const [manual, setManual] = useState(false);
+  const [manual, setManual] = useState<string | null>(null);
   const requestVersion = useRef(0);
   const endpoint = new URL("/mcp", window.location.origin).href;
 
@@ -65,18 +68,22 @@ export function ReviewDialog({ documentId, prompt, mobile, ready, saveError, foc
   async function copy(what: "request" | "url") {
     setError(null);
     setAccessNotice(null);
-    setError(await writeToClipboard(what));
+    const text = what === "request" ? handoffPrompt : endpoint;
+    if (!text) return;
+    const writing = writeToClipboard(what, text);
+    if (what === "request") onRenewHandoff();
+    setError(await writing);
   }
 
-  async function writeToClipboard(what: "request" | "url"): Promise<string | null> {
+  async function writeToClipboard(what: "request" | "url", text: string): Promise<string | null> {
     setCopied(null);
     try {
-      await navigator.clipboard.writeText(what === "request" ? prompt : endpoint);
+      await navigator.clipboard.writeText(text);
       setCopied(what);
-      if (what === "request") setManual(false);
+      if (what === "request") setManual(null);
       return null;
     } catch {
-      if (what === "request") setManual(true);
+      if (what === "request") setManual(text);
       return what === "request" ? "Select and copy the review request below." : "Select and copy the server address shown above.";
     }
   }
@@ -91,7 +98,7 @@ export function ReviewDialog({ documentId, prompt, mobile, ready, saveError, foc
     // Start the clipboard write during the click, while the browser still allows it.
     const [access, clipboard] = await Promise.allSettled([
       api.setReviewAccess(documentId, connection.id, allow),
-      allow ? writeToClipboard("request") : Promise.resolve(null),
+      allow ? writeToClipboard("request", prompt) : Promise.resolve(null),
     ]);
     ++requestVersion.current;
     setWorking(false);
@@ -121,19 +128,26 @@ export function ReviewDialog({ documentId, prompt, mobile, ready, saveError, foc
         <button className="icon-button" onClick={onClose} aria-label="Close review options"><X size={18} /></button>
       </header>
       <div className="sharing-modal__body">
-        <p className="sharing-note">Ask for inline feedback on the saved draft. You choose which edits to accept.</p>
+        <p className="sharing-note">The review request grants access to this draft. You choose which edits to accept.</p>
         {!ready && <p role="status">{saveError ?? "Saving the draft…"} {saveError && <button className="button" onClick={onRetry}>Retry save</button>}</p>}
+        {ready && !handoffPrompt && <p role="status">{handoffError ?? "Preparing the review request…"}
+          {handoffError && <button className="button" onClick={onRenewHandoff}>Try again</button>}
+        </p>}
         {ready && <div className="review-handoff">
           {reviewLaunchers(mobile).map((assistant) => (
-            <a key={assistant.id} className="button" href={reviewLaunchUrl(assistant.id, prompt)}
+            <a key={assistant.id} className="button" href={handoffPrompt ? reviewLaunchUrl(assistant.id, handoffPrompt) : undefined}
+              aria-disabled={handoffPrompt ? undefined : true}
               target={assistant.web && !mobile ? "_blank" : undefined} rel={assistant.web ? "noreferrer" : undefined}
-              onClick={assistant.web ? undefined : () => onChoose(assistant.id)}>
+              onClick={handoffPrompt ? () => {
+                if (!assistant.web) onChoose(assistant.id);
+                window.setTimeout(onRenewHandoff, 0);
+              } : undefined}>
               <AssistantLogo brand={assistant.brand} />
-              <span>{assistant.name}</span>
+              <span>{assistant.name}{assistant.id === "grok-bot" && <small className="review-handoff__detail">Primary Bot’s chat</small>}</span>
               <ArrowUpRight className="review-handoff__arrow" size={15} aria-hidden="true" />
             </a>
           ))}
-          <button className="button" disabled={working} onClick={() => void copy("request")}>
+          <button className="button" disabled={working || !handoffPrompt} onClick={() => void copy("request")}>
             <span className="review-handoff__copy" aria-hidden="true">{copied === "request" ? <Check size={17} /> : <Clipboard size={17} />}</span>
             <span>Copy review request</span>
           </button>
@@ -142,7 +156,7 @@ export function ReviewDialog({ documentId, prompt, mobile, ready, saveError, foc
           {accessNotice}{accessNotice && copied === "request" ? " " : ""}
           {copied === "request" && "Review request copied. Paste it into your assistant chat."}
         </p>}
-        {manual && <textarea readOnly value={prompt} aria-label="Review request" onFocus={(event) => event.currentTarget.select()} />}
+        {manual && <textarea readOnly value={manual} aria-label="Review request" onFocus={(event) => event.currentTarget.select()} />}
         <section className="review-access" aria-labelledby="review-access-heading">
           <h3 id="review-access-heading">Your assistants on this draft</h3>
           <p className="sharing-note" id="review-access-duration">Once allowed, an assistant can read this draft and leave feedback until you disable access.</p>
@@ -163,15 +177,15 @@ export function ReviewDialog({ documentId, prompt, mobile, ready, saveError, foc
               role="group" aria-label={`${label}, ${detail}`}
               ref={focused ? focusedConnection : undefined} tabIndex={focused ? -1 : undefined}>
               <div><span>{label}</span><small>{detail}</small></div>
-              <button className="button" disabled={working || (!connection.allowed && !ready)}
+              {(connection.allowed || !connection.oneClick) && <button className="button" disabled={working || (!connection.allowed && !ready)}
                 aria-label={`${action} for ${clientLabel ? `${label} via ${clientLabel}` : label}`} aria-describedby="review-access-duration"
-                onClick={() => void changeAccess(connection)}>{action}</button>
+                onClick={() => void changeAccess(connection)}>{action}</button>}
             </div>;
           })}
         </section>
         <details className="review-access">
-          <summary>{connections?.length ? "Connect another assistant" : "Connect an assistant"}</summary>
-          <p className="sharing-note">Add the server in your assistant’s connector settings, sign in, and approve this draft. For Muse Code, add a remote MCP server and sign in with <code>muse mcp login</code>.</p>
+          <summary>Manual connector setup</summary>
+          <p className="sharing-note">For assistants that require a connector, add this server in the assistant’s settings. For Muse Code, add a remote MCP server and sign in with <code>muse mcp login</code>.</p>
           <div className="review-server-address"><code>{endpoint}</code><button className="button" onClick={() => void copy("url")}>{copied === "url" ? "Copied" : "Copy server address"}</button></div>
         </details>
         {error && <p className="notice notice--error" role="alert">{error}</p>}

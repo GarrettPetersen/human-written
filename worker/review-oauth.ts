@@ -18,7 +18,7 @@ export function reviewOAuth(origin: string) {
   return new OAuthProvider<AppEnv>({
     apiRoute: "/mcp",
     apiHandler: {
-      fetch: (request, env, context) => serveReviewMcp(request, env, context as ExecutionContext<ReviewIdentity>),
+      fetch: (request, env, context) => serveReviewMcp(request, env, (context as ExecutionContext<ReviewIdentity>).props, context),
     },
     defaultHandler: {
       fetch: (request, env) => authorize(request, env as OAuthEnv),

@@ -112,6 +112,8 @@ export const api = {
       `/api/shared/${encodeURIComponent(token)}${includeProvenance ? "?provenance=1" : ""}`,
     ),
   feedback: (id: string) => request<{ suggestions: AssistantSuggestion[] }>(`/api/documents/${id}/feedback`),
+  issueReviewHandoff: (id: string, signal: AbortSignal) =>
+    request<{ code: string; validForMs: number }>(`/api/documents/${id}/review-handoff`, { method: "POST", signal }),
   reviewAccess: (id: string) => request<{ connections: ReviewConnection[] }>(`/api/documents/${id}/review-access`),
   setReviewAccess: (id: string, connectionId: string, allowed: boolean) =>
     request<{ connections: ReviewConnection[] }>(`/api/documents/${id}/review-access`, {

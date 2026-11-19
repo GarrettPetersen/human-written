@@ -26,8 +26,8 @@ describe("external review handoff", () => {
     const request = reviewRequest(origin, id, "Fan Ye & the Later Han");
     expect(request).toContain(`${origin}/documents/${id}`);
     expect(request).toContain(`${origin}/mcp`);
-    expect(request).toContain('Draft title: "Fan Ye & the Later Han"\nUse the draft title when naming this chat.');
-    expect(request).toContain("use identify_reviewer with your display name");
+    expect(request).toContain('Draft title: "Fan Ye & the Later Han"\nIf this is a new chat, use the draft title when naming it.');
+    expect(request).toContain("Use identify_reviewer with your display name");
     for (const assistant of directAssistants) {
       const url = new URL(reviewLaunchUrl(assistant.id, request));
       const expected = assistant.id === "grok-bot" ? request.replaceAll("\n", " ") : request;
@@ -58,6 +58,11 @@ describe("external review handoff", () => {
   });
 
   it("fits Grok Bot's prompt limit even when the maximum-length title needs escaping", () => {
-    expect(reviewRequest(origin, id, '"'.repeat(180)).length).toBeLessThanOrEqual(1000);
+    const code = "a".repeat(43);
+    const prompt = reviewRequest(origin, id, '"'.repeat(180), code);
+    expect(prompt.length).toBeLessThanOrEqual(1000);
+    const link = new URL(reviewLaunchUrl("grok-bot", prompt));
+    expect(link.searchParams.get("text")).toContain(`redeem review code ${code} via POST ${origin}/api/review/redeem`);
+    expect(link.searchParams.get("text")).not.toContain("Ask me to approve");
   });
 });

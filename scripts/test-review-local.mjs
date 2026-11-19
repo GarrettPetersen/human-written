@@ -93,10 +93,10 @@ try {
   }), 200)).json();
 
   let id = 0;
-  async function rpc(method, params) {
+  async function rpc(method, params, accessToken = token.access_token) {
     const response = await expectStatus(await call("/mcp", {
       method: "POST", headers: { ...jsonHeaders, accept: "application/json, text/event-stream",
-        authorization: `Bearer ${token.access_token}`, "MCP-Protocol-Version": "2025-11-25" },
+        authorization: `Bearer ${accessToken}`, "MCP-Protocol-Version": "2025-11-25" },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
     }), 200);
     const envelope = response.headers.get("content-type").includes("text/event-stream")
@@ -116,7 +116,7 @@ try {
   }
   const [connection] = await readAccess();
   const authorConnectionId = connection.id;
-  assert.deepEqual(connection, { id: authorConnectionId, label: "Review test client", clientLabel: "Review test client", allowed: true });
+  assert.deepEqual(connection, { id: authorConnectionId, label: "Review test client", clientLabel: "Review test client", allowed: true, oneClick: false });
   assert.ok((await tool("identify_reviewer", { document_url: `${origin}/documents/${another}`, display_name: "Other bot" })).isError);
   assert.ok((await tool("identify_reviewer", { display_name: " \n " })).isError);
   assert.ok((await tool("identify_reviewer", { display_name: "Review\nBot" })).isError);
@@ -195,8 +195,59 @@ try {
   assert.ok((await tool("read_document")).isError);
   assert.ok((await tool("post_feedback", { revision: reread.structuredContent.revision, suggestions: [] })).isError);
   assert.equal((await tool("read_document", { document_url: otherUrl })).structuredContent.title, "Other private draft");
+
+  const issue = (cookie = sessions.owner, callerOrigin = origin) => call(`/api/documents/${draft}/review-handoff`, {
+    method: "POST", headers: { cookie, origin: callerOrigin },
+  });
+  const redeem = (code) => call("/api/review/redeem", {
+    method: "POST", headers: jsonHeaders, body: JSON.stringify({ code }),
+  });
+  await expectStatus(await issue(""), 401);
+  await expectStatus(await issue(sessions.viewer), 403);
+  await expectStatus(await issue(sessions.owner, "https://another.test"), 403);
+  await expectStatus(await redeem("a".repeat(1024)), 413);
+  const expired = await (await expectStatus(await issue(), 200)).json();
+  await db.prepare("UPDATE review_handoffs SET expires_at = 0 WHERE code_hash = ?").bind(digest(expired.code)).run();
+  await expectStatus(await redeem(expired.code), 403);
+  const active = await expectStatus(await issue(), 200);
+  assert.equal(active.headers.get("cache-control"), "no-store");
+  const { code } = await active.json();
+  assert.equal((await readAccess()).length, 2);
+  const claims = await Promise.all([redeem(code), redeem(code)]);
+  assert.deepEqual(claims.map(({ status }) => status).sort(), [200, 403]);
+  const claimResponse = claims.find(({ status }) => status === 200);
+  assert.equal(claimResponse.headers.get("cache-control"), "no-store");
+  const grant = await claimResponse.json();
+  assert.equal(grant.document_url, documentUrl);
+  assert.equal(grant.mcp_url, `${origin}/mcp`);
+  const handoffTool = (name, args = {}) => rpc("tools/call", { name, arguments: { document_url: documentUrl, ...args } }, grant.access_token);
+  const handoffDocument = await handoffTool("read_document");
+  assert.equal(handoffDocument.structuredContent.text, initialText.replace("tpye", "type"));
+  assert.ok((await handoffTool("read_document", { document_url: otherUrl })).isError);
+  const name = "My writing Bot";
+  assert.equal((await handoffTool("identify_reviewer", { display_name: name })).structuredContent.display_name, name);
+  const handoffConnection = (await readAccess()).find(({ label }) => label === name);
+  assert.equal(handoffConnection.allowed, true);
+  assert.equal(handoffConnection.oneClick, true);
+  await expectStatus(await call(`/api/documents/${another}/review-access`, {
+    method: "PATCH", headers: { ...jsonHeaders, cookie: sessions.owner, origin },
+    body: JSON.stringify({ connectionId: handoffConnection.id, allowed: true }),
+  }), 404);
+  await db.prepare("UPDATE review_handoffs SET expires_at = 0 WHERE code_hash = ?").bind(digest(code)).run();
+  const handoffFeedback = await handoffTool("post_feedback", { revision: handoffDocument.structuredContent.revision,
+    suggestions: [{ category: "clarity", quote: "this draft", explanation: "Identify the specific draft." }] });
+  assert.equal(handoffFeedback.structuredContent?.posted, 1, JSON.stringify(handoffFeedback));
+  await setAccess(draft, false, handoffConnection.id);
+  await expectStatus(await call(accessPath, {
+    method: "PATCH", headers: { ...jsonHeaders, cookie: sessions.owner, origin },
+    body: JSON.stringify({ connectionId: handoffConnection.id, allowed: true }),
+  }), 409);
+  await expectStatus(await call("/mcp", {
+    method: "POST", headers: { ...jsonHeaders, authorization: `Bearer ${grant.access_token}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  }), 401);
   editorSocket.close();
-  console.log("Passed local OAuth, MCP discovery, assistant names, draft isolation, live feedback, AI provenance, follow-up reviews and revocation checks.");
+  console.log("Passed local OAuth, one-use review codes, MCP discovery, draft isolation, feedback, AI provenance, follow-ups and revocation checks.");
 } finally {
   await worker.dispose();
 }

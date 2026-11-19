@@ -62,7 +62,7 @@ The verifier reports the final text as typed, externally pasted inside quotation
 
 ## Review with your own assistant
 
-In the feather menu, choose **Review with…**. Codex, Claude Desktop, and ChatGPT web open a prefilled request. **Copy and open ChatGPT web** also copies the request so you can paste it after signing in if needed. **Copy and open Grok Bot** copies the request and opens your primary Bot’s chat. If the prompt does not appear, paste it into the message box. Choose **Copy review request** to paste into an existing conversation or Muse Code.
+In the feather menu, choose **Review with…**. The assistant links pass the review request to the selected app. **Grok Bot** opens your primary Bot’s chat and prefills an empty message box. Choose **Copy review request** to paste into an existing conversation or Muse Code.
 
 The request carries a private document link. Connect the assistant to the MCP endpoint (`https://humanpenned.com/mcp` in production) once. For another draft, choose **Allow and copy request** next to a connected assistant. It can read the saved draft and post feedback on follow-ups until you choose **Disable access**. Browser ChatGPT requires a supported MCP plugin or custom connector for the account.
 

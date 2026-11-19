@@ -1,10 +1,11 @@
 export const directAssistants = [
-  { id: "grok-bot", name: "Grok Bot" },
-  { id: "claude-desktop", name: "Claude Desktop" },
-  { id: "codex", name: "Codex" },
+  { id: "grok-bot", name: "Grok Bot", brand: "grok-bot" },
+  { id: "codex", name: "Codex", brand: "codex" },
+  { id: "claude-desktop", name: "Claude Desktop", brand: "claude" },
 ] as const;
 
 export type DirectAssistant = (typeof directAssistants)[number]["id"];
+export type AssistantBrand = (typeof directAssistants)[number]["brand"] | "chatgpt";
 
 export function reviewRequest(origin: string, documentId: string, documentTitle: string): string {
   const draft = new URL(`/documents/${encodeURIComponent(documentId)}`, origin);
@@ -17,12 +18,13 @@ export function reviewRequest(origin: string, documentId: string, documentTitle:
     `If you need to connect Human Penned, its MCP server is ${server.href}. Ask me to approve access to this draft if needed.`;
 }
 
-export function reviewLaunchUrl(assistant: DirectAssistant | "chatgpt-web", prompt: string): string {
+export function reviewLaunchUrl(assistant: DirectAssistant | "claude-web" | "chatgpt-web", prompt: string): string {
   const text = encodeURIComponent(assistant === "grok-bot" ? prompt.replace(/\r\n?|\n/g, " ") : prompt);
   switch (assistant) {
     case "grok-bot": return `grokbot://app/v1/prompt?text=${text}`;
     case "claude-desktop": return `claude://claude.ai/new?q=${text}`;
     case "codex": return `codex://threads/new?prompt=${text}`;
+    case "claude-web": return `https://claude.ai/new?q=${text}`;
     case "chatgpt-web": return `https://chatgpt.com/?prompt=${text}`;
   }
 }

@@ -1,8 +1,15 @@
-import { Check, Clipboard, ExternalLink, X } from "lucide-react";
+import { ArrowUpRight, Check, Clipboard, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { directAssistants, reviewLaunchUrl, type DirectAssistant } from "../lib/reviewHandoff";
 import type { ReviewConnection } from "../types";
+import { AssistantLogo } from "./AssistantLogo";
+
+const assistantLaunchers = [
+  ...directAssistants,
+  { id: "claude-web", name: "Claude Web", brand: "claude", web: true },
+  { id: "chatgpt-web", name: "ChatGPT Web", brand: "chatgpt", web: true },
+] as const;
 
 type Props = {
   documentId: string;
@@ -120,6 +127,28 @@ export function ReviewDialog({ documentId, prompt, ready, saveError, focusedConn
       </header>
       <div className="sharing-modal__body">
         <p className="sharing-note">Ask for inline feedback on the saved draft. You choose which edits to accept.</p>
+        {!ready && <p role="status">{saveError ?? "Saving the draft…"} {saveError && <button className="button" onClick={onRetry}>Retry save</button>}</p>}
+        {ready && <div className="review-handoff">
+          {assistantLaunchers.map((assistant) => {
+            const web = "web" in assistant;
+            return <a key={assistant.id} className="button" href={reviewLaunchUrl(assistant.id, prompt)}
+              target={web ? "_blank" : undefined} rel={web ? "noreferrer" : undefined}
+              onClick={web ? undefined : () => onChoose(assistant.id)}>
+              <AssistantLogo brand={assistant.brand} />
+              <span>{assistant.name}</span>
+              <ArrowUpRight className="review-handoff__arrow" size={15} aria-hidden="true" />
+            </a>;
+          })}
+          <button className="button" disabled={working} onClick={() => void copy("request")}>
+            <span className="review-handoff__copy" aria-hidden="true">{copied === "request" ? <Check size={17} /> : <Clipboard size={17} />}</span>
+            <span>Copy review request</span>
+          </button>
+        </div>}
+        {(accessNotice || copied === "request") && <p className="sharing-note" role="status">
+          {accessNotice}{accessNotice && copied === "request" ? " " : ""}
+          {copied === "request" && "Review request copied. Paste it into your assistant chat."}
+        </p>}
+        {manual && <textarea readOnly value={prompt} aria-label="Review request" onFocus={(event) => event.currentTarget.select()} />}
         <section className="review-access" aria-labelledby="review-access-heading">
           <h3 id="review-access-heading">Your assistants on this draft</h3>
           <p className="sharing-note" id="review-access-duration">Once allowed, an assistant can read this draft and leave feedback until you disable access.</p>
@@ -146,26 +175,6 @@ export function ReviewDialog({ documentId, prompt, ready, saveError, focusedConn
             </div>;
           })}
         </section>
-        {!ready && <p role="status">{saveError ?? "Saving the draft…"} {saveError && <button className="button" onClick={onRetry}>Retry save</button>}</p>}
-        {ready && <div className="review-handoff">
-          {directAssistants.map((assistant) => (
-            <a key={assistant.id} className="button" href={reviewLaunchUrl(assistant.id, prompt)}
-              onClick={() => {
-                if (assistant.id === "grok-bot") void copy("request");
-                onChoose(assistant.id);
-              }}>{assistant.id === "grok-bot" ? "Copy and open Grok Bot" : assistant.name} <ExternalLink size={14} aria-hidden="true" /></a>
-          ))}
-          <a className="button" href="https://claude.ai/new" target="_blank" rel="noreferrer" onClick={() => void copy("request")}>Copy and open Claude web</a>
-          <a className="button" href={reviewLaunchUrl("chatgpt-web", prompt)} target="_blank" rel="noreferrer" onClick={() => void copy("request")}>Copy and open ChatGPT web</a>
-          <button className="button button--ink" disabled={working} onClick={() => void copy("request")}>
-            {copied === "request" ? <Check size={15} /> : <Clipboard size={15} />} Copy review request
-          </button>
-        </div>}
-        {(accessNotice || copied === "request") && <p className="sharing-note" role="status">
-          {accessNotice}{accessNotice && copied === "request" ? " " : ""}
-          {copied === "request" && "Review request copied. Paste it into your assistant chat."}
-        </p>}
-        {manual && <textarea readOnly value={prompt} aria-label="Review request" onFocus={(event) => event.currentTarget.select()} />}
         <details className="review-access">
           <summary>{connections?.length ? "Connect another assistant" : "Connect an assistant"}</summary>
           <p className="sharing-note">Add the server in your assistant’s connector settings, sign in, and approve this draft. For Muse Code, add a remote MCP server and sign in with <code>muse mcp login</code>.</p>

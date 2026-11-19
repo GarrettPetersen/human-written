@@ -28,6 +28,7 @@ import { lazyWithRecovery } from "../lib/lazyWithRecovery";
 import { onAppUpdateAvailable } from "../lib/useAppFreshness";
 import { directAssistants, reviewLaunchUrl, reviewRequest, type DirectAssistant } from "../lib/reviewHandoff";
 import type { AssistantSuggestion, DocumentRecord, PasteRange, ProvenanceEvent, ThreadBlock } from "../types";
+import { AssistantLogo } from "./AssistantLogo";
 import { ReviewDialog } from "./ReviewDialog";
 import { AutoGrowingTitle } from "./AutoGrowingTitle";
 import { FloatingMenu } from "./FloatingMenu";
@@ -409,16 +410,6 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
     setPreferredAssistant(directAssistants.find((assistant) => assistant.id === id) ?? null);
   }
 
-  async function copyGrokReviewRequest() {
-    try {
-      await navigator.clipboard.writeText(reviewPrompt);
-      showToast("Review request copied. Paste it if Grok Bot opens without the prompt.");
-    } catch {
-      openReview();
-      showToast("Couldn’t copy the prompt. Try Copy review request.");
-    }
-  }
-
   async function loadLatestVersion() {
     setSaveError(null);
     try {
@@ -605,9 +596,8 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
 
       <FloatingMenu>
         {editable && !draft.archivedAt && <>
-          {preferredAssistant && savedForReview && <a href={reviewLaunchUrl(preferredAssistant.id, reviewPrompt)}
-            onClick={preferredAssistant.id === "grok-bot" ? () => void copyGrokReviewRequest() : undefined}>
-            <MessageSquareText size={16} /> {preferredAssistant.id === "grok-bot" ? "Copy and open Grok Bot" : `Review with ${preferredAssistant.name}`}
+          {preferredAssistant && savedForReview && <a href={reviewLaunchUrl(preferredAssistant.id, reviewPrompt)}>
+            <AssistantLogo brand={preferredAssistant.brand} /> Review with {preferredAssistant.name}
           </a>}
           <button onClick={() => openReview()}><MessageSquareText size={16} /> {preferredAssistant ? "Review & access…" : "Review with…"}</button>
         </>}

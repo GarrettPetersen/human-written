@@ -1151,12 +1151,51 @@ button.suggestion-reviewer:is(:hover, :focus-visible) { text-decoration: underli
 .history-modal > footer { display: flex; justify-content: space-between; padding: 13px 22px; border-top: 1px solid var(--line); color: var(--faint); font-size: .68rem; }
 
 .sharing-modal { width: min(660px, 100%); }
-.review-dialog { width: min(520px, calc(100% - 32px)); max-height: calc(100dvh - 32px); color: var(--ink); }
+.sharing-modal.review-dialog {
+  width: min(500px, calc(100% - 28px));
+  min-height: 0;
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--ink);
+  scrollbar-width: thin;
+}
 .review-dialog::backdrop { background: rgb(0 0 0 / 28%); }
 .review-dialog textarea { width: 100%; min-height: 100px; color: var(--ink); background: var(--paper); }
-.review-handoff { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
-.review-handoff .button { min-height: 40px; text-decoration: none; }
-.review-handoff a.button { color: var(--ink); }
+.review-dialog .button { border-radius: 9px; }
+.review-dialog .sharing-note { margin: 6px 0 12px; color: var(--muted); }
+.review-handoff {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+.review-handoff .button {
+  min-height: 46px;
+  justify-content: flex-start;
+  padding: 7px 10px;
+  color: var(--ink);
+  font-size: .91rem;
+  text-align: left;
+  text-decoration: none;
+}
+.review-handoff .button:hover { background: color-mix(in srgb, var(--ink) 4%, var(--paper)); }
+.review-handoff__arrow { flex: none; margin-left: auto; color: var(--muted); }
+.review-handoff__copy { display: grid; flex: none; width: 26px; place-items: center; }
+.assistant-logo {
+  display: inline-block;
+  flex: none;
+  width: 26px;
+  aspect-ratio: 1;
+  background: var(--assistant-logo) center / var(--assistant-logo-size, contain) no-repeat;
+}
+.assistant-logo--grok-bot { --assistant-logo: url("/brand/assistants/grok-bot.png"); }
+.assistant-logo--codex { --assistant-logo: url("/brand/assistants/codex.png"); }
+.assistant-logo--claude { --assistant-logo: url("/brand/assistants/claude.svg"); --assistant-logo-size: 66%; }
+.assistant-logo--chatgpt { --assistant-logo: url("/brand/assistants/chatgpt.svg"); }
+:root[data-theme="dark"] .assistant-logo--chatgpt { --assistant-logo: url("/brand/assistants/chatgpt-dark.svg"); }
+.floating__items .assistant-logo { width: 16px; }
 .review-access { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
 .review-access h3 { margin: 0 0 .4rem; font-size: .93rem; }
 .review-access summary { cursor: pointer; }
@@ -1295,6 +1334,8 @@ html:has(.shared-page), body:has(.shared-page) { background: var(--paper); }
   .thread-add { margin-left: 37px; }
   .modal-backdrop { padding: 0; }
   .history-modal, .sharing-modal, .spelling-settings { width: 100%; max-height: 100vh; min-height: 100vh; border: 0; }
+  .review-dialog > header { padding: 12px 16px; }
+  .review-dialog .sharing-modal__body { padding: 18px 16px 20px; }
   .history-modal > footer { align-items: flex-start; flex-direction: column; gap: 4px; }
   .sharing-invite { grid-template-columns: 1fr 105px; }
   .sharing-invite .button { grid-column: 1 / -1; }

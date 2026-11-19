@@ -1,11 +1,7 @@
 export type AppEnv = Env & {
+  OAUTH_KV: KVNamespace;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
-  OPENAI_API_KEY?: string;
-  BRAVE_SEARCH_API_KEY?: string;
-  STRIPE_SECRET_KEY?: string;
-  STRIPE_WEBHOOK_SECRET?: string;
-  STRIPE_PRICE_ID?: string;
 };
 
 export type DocumentKind = "document" | "thread";

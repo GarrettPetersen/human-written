@@ -54,15 +54,20 @@ export async function beginGoogleAuth(request: Request, env: AppEnv): Promise<Re
   const state = randomToken();
   const verifier = randomToken(48);
   const challenge = await sha256(verifier);
-  const origin = new URL(request.url).origin;
+  const requestUrl = new URL(request.url);
+  const { origin } = requestUrl;
+  const returnPath = requestUrl.searchParams.get("return");
+  if (returnPath !== null && (!returnPath.startsWith("/authorize?") || /[\r\n]/u.test(returnPath) || returnPath.length > 8192)) {
+    throw new HttpError(400, "The sign-in destination is invalid.");
+  }
   const redirectUri = `${origin}/api/auth/google/callback`;
   const now = new Date();
   const expires = new Date(now.getTime() + 10 * 60 * 1000);
 
   await env.DB.prepare(
-    "INSERT INTO oauth_states (state, verifier, redirect_uri, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO oauth_states (state, verifier, redirect_uri, expires_at, created_at, return_path) VALUES (?, ?, ?, ?, ?, ?)",
   )
-    .bind(state, verifier, redirectUri, expires.toISOString(), now.toISOString())
+    .bind(state, verifier, redirectUri, expires.toISOString(), now.toISOString(), returnPath)
     .run();
 
   const authorization = new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -102,10 +107,10 @@ export async function finishGoogleAuth(request: Request, env: AppEnv): Promise<R
   }
 
   const stored = await env.DB.prepare(
-    "SELECT verifier, redirect_uri, expires_at FROM oauth_states WHERE state = ?",
+    "SELECT verifier, redirect_uri, expires_at, return_path FROM oauth_states WHERE state = ?",
   )
     .bind(state)
-    .first<{ verifier: string; redirect_uri: string; expires_at: string }>();
+    .first<{ verifier: string; redirect_uri: string; expires_at: string; return_path: string | null }>();
 
   if (!stored || stored.expires_at <= new Date().toISOString()) {
     throw new HttpError(400, "The Google sign-in attempt has expired.");
@@ -202,7 +207,7 @@ export async function finishGoogleAuth(request: Request, env: AppEnv): Promise<R
   ]);
 
   const headers = new Headers({
-    location: `${url.origin}/documents`,
+    location: `${url.origin}${stored.return_path ?? "/documents"}`,
     "cache-control": "no-store",
   });
   headers.append(

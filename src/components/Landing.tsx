@@ -22,8 +22,8 @@ export function Landing({ authConfigured, redirectUri, error }: Props) {
         <h1>The final wording is always yours</h1>
         <p className="landing__lede">
           Human Penned is a platform for writers who want AI help without turning their writing
-          into AI slop. It uses AI as an editor and fact checker while keeping the final wording
-          and voice distinctly yours.
+          into AI slop. Connect your own assistant for editing and fact-checking while keeping the
+          final wording and voice distinctly yours.
         </p>
         {error && <p className="notice notice--error">{error}</p>}
         {authConfigured ? (
@@ -55,8 +55,8 @@ export function Landing({ authConfigured, redirectUri, error }: Props) {
         </article>
         <article>
           <span>03</span>
-          <h2>AI assistance that doesn’t suggest exact wordings</h2>
-          <p>The Human Penned AI assistant can offer document feedback on typos, wording, and fact-checking, but it is forbidden from offering full sentences of its own. Use AI as the powerful tool it is, but don’t let it replace your unique human voice.</p>
+          <h2>Review with your assistant</h2>
+          <p>Connect an assistant for inline feedback and small corrections you can accept with one click. You choose which drafts it can review.</p>
         </article>
       </section>
 

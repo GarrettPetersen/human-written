@@ -89,7 +89,7 @@ export function Dashboard({ dark, onToggleTheme, onBack }: Props) {
         <Fact value={data.overview.threads} label="𝕏 threads" />
         <Fact value={data.overview.sharedDocuments} label="Public links enabled" />
         <Fact value={data.overview.collaborators} label="Collaborators" />
-        <Fact value={data.overview.aiTurns} label="AI responses" />
+        <Fact value={data.overview.externalReviews} label="External reviews" />
         <Fact value={data.overview.acceptedSuggestions} label="AI suggestions accepted" />
       </section>
 
@@ -197,7 +197,7 @@ function AdminLedger({ admin }: { admin: NonNullable<DashboardData["admin"]> }) 
         <header><p className="utility-label">Recent accounts</p><span>Newest 20</span></header>
         <div className="dashboard-table-wrap">
           <table>
-            <thead><tr><th>Writer</th><th>Plan</th><th>Documents</th><th>AI units</th><th>Joined</th></tr></thead>
+            <thead><tr><th>Writer</th><th>Previous plan</th><th>Documents</th><th>Built-in AI units</th><th>Joined</th></tr></thead>
             <tbody>
               {admin.recentUsers.map((user) => (
                 <tr key={user.id}>

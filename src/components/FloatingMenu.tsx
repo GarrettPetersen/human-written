@@ -17,14 +17,13 @@ import {
 
 type Position = { x: number; y: number };
 
-export function FloatingMenu({ assistant, children }: { assistant?: ReactNode; children: ReactNode }) {
-  const hasAssistant = Boolean(assistant);
+export function FloatingMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [coasting, setCoasting] = useState(false);
   const [featherMotion, setFeatherMotion] = useState<"idle" | "opening" | "closing">("idle");
   const [position, setPosition] = useState<Position>(() => savedPosition());
-  const [naturalHeight, setNaturalHeight] = useState(hasAssistant ? 660 : 420);
+  const [naturalHeight, setNaturalHeight] = useState(420);
   const positionRef = useRef(position);
   const inertiaFrame = useRef<number | null>(null);
   const drag = useRef<{
@@ -39,17 +38,14 @@ export function FloatingMenu({ assistant, children }: { assistant?: ReactNode; c
   const panel = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (!panel.current) return;
-    const measure = () => {
-      if (panel.current) {
-        setNaturalHeight(Math.max(hasAssistant ? 660 : 420, panel.current.scrollHeight + 64));
-      }
-    };
+    const items = panel.current;
+    if (!items) return;
+    const measure = () => setNaturalHeight(items.scrollHeight + 64);
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(panel.current);
+    observer.observe(items);
     return () => observer.disconnect();
-  }, [hasAssistant]);
+  }, [children]);
 
   useEffect(() => {
     function resize() {
@@ -217,9 +213,8 @@ export function FloatingMenu({ assistant, children }: { assistant?: ReactNode; c
           <div className="floating__panel-head">
             <button onClick={() => changeOpen(false)} aria-label="Collapse menu"><X size={16} /></button>
           </div>
-          <div className="floating__content" ref={panel}>
-            {assistant}
-            <div className="floating__items">{children}</div>
+          <div className="floating__content">
+            <div className="floating__items" ref={panel}>{children}</div>
           </div>
         </div>
         <button

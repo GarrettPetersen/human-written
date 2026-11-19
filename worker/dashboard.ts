@@ -1,5 +1,4 @@
 import { json } from "./http";
-import { PLANS, usageMonth } from "./plans";
 import type { AppEnv, UserRow } from "./types";
 
 type OverviewRow = {
@@ -18,7 +17,7 @@ type OverviewRow = {
   ai_characters: number;
   spellchecked_characters: number;
   cut_characters: number;
-  ai_turns: number;
+  external_reviews: number;
   accepted_suggestions: number;
 };
 
@@ -118,8 +117,8 @@ export async function dashboard(env: AppEnv, user: UserRow): Promise<Response> {
          COALESCE((SELECT SUM(ai_characters) FROM documents), 0) AS ai_characters,
          COALESCE((SELECT SUM(spellchecked_characters) FROM documents), 0) AS spellchecked_characters,
          COALESCE((SELECT SUM(cut_characters) FROM documents), 0) AS cut_characters,
-         (SELECT COUNT(*) FROM ai_messages WHERE role = 'assistant') AS ai_turns,
-         (SELECT COUNT(*) FROM ai_suggestions WHERE status = 'accepted') AS accepted_suggestions`,
+         (SELECT COUNT(*) FROM review_batches) AS external_reviews,
+         (SELECT COUNT(*) FROM review_suggestions WHERE status = 'accepted') AS accepted_suggestions`,
     ).first<OverviewRow>(),
     env.DB.prepare(
       `SELECT substr(occurred_at, 1, 10) AS day,
@@ -142,7 +141,7 @@ export async function dashboard(env: AppEnv, user: UserRow): Promise<Response> {
 }
 
 async function adminDashboard(env: AppEnv) {
-  const month = usageMonth();
+  const month = new Date().toISOString().slice(0, 7);
   const telemetryStart = startOfUtcDay(new Date(Date.now() - 13 * 24 * 60 * 60 * 1000));
   const [finance, modelUsage, recentUsers, monthlyUsage, researchUsage, telemetryOverview, telemetryActivity, telemetryIssues] = await Promise.all([
     env.DB.prepare(
@@ -157,9 +156,9 @@ async function adminDashboard(env: AppEnv) {
          COALESCE((SELECT SUM(input_tokens) FROM ai_usage_monthly WHERE month = ?), 0) AS input_tokens,
          COALESCE((SELECT SUM(output_tokens) FROM ai_usage_monthly WHERE month = ?), 0) AS output_tokens,
          COALESCE((SELECT SUM(used_units) FROM ai_usage_monthly WHERE month = ?), 0) AS used_units,
-         (SELECT COUNT(*) FROM ai_suggestions WHERE status = 'open') AS open_suggestions,
-         (SELECT COUNT(*) FROM ai_suggestions WHERE status = 'accepted') AS accepted_suggestions,
-         (SELECT COUNT(*) FROM ai_suggestions WHERE status = 'dismissed') AS dismissed_suggestions`,
+         (SELECT COUNT(*) FROM review_suggestions WHERE status = 'open') AS open_suggestions,
+         (SELECT COUNT(*) FROM review_suggestions WHERE status = 'accepted') AS accepted_suggestions,
+         (SELECT COUNT(*) FROM review_suggestions WHERE status = 'dismissed') AS dismissed_suggestions`,
     ).bind(month, month, month, month, month).first<FinanceRow>(),
     env.DB.prepare(
       `SELECT model, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens
@@ -252,7 +251,7 @@ async function adminDashboard(env: AppEnv) {
   if (!telemetryOverview) throw new Error("The admin dashboard query returned no telemetry row.");
 
   const cost = tokenCostEstimate(finance, modelUsage.results);
-  const monthlyRecurringRevenueUsd = finance.active_pro * PLANS.pro.monthlyPriceUsd;
+  const monthlyRecurringRevenueUsd = finance.active_pro * 10; // Historical built-in assistant price.
   return {
     month,
     finance: {
@@ -363,7 +362,7 @@ function publicOverview(row: OverviewRow) {
     aiCharacters: row.ai_characters,
     spellcheckedCharacters: row.spellchecked_characters,
     cutCharacters: row.cut_characters,
-    aiTurns: row.ai_turns,
+    externalReviews: row.external_reviews,
     acceptedSuggestions: row.accepted_suggestions,
   };
 }

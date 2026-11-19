@@ -9,11 +9,14 @@ export function useRevisionStream(
   path: string | null,
   onRevision: (notice: RevisionNotice) => void,
   onCheck: () => void,
+  onFeedback?: () => void,
 ): void {
   const revisionRef = useRef(onRevision);
   const checkRef = useRef(onCheck);
+  const feedbackRef = useRef(onFeedback);
   revisionRef.current = onRevision;
   checkRef.current = onCheck;
+  feedbackRef.current = onFeedback;
 
   useEffect(() => {
     if (!path) return;
@@ -53,7 +56,9 @@ export function useRevisionStream(
         } catch {
           return;
         }
-        if (
+        if (value && typeof value === "object" && (value as { type?: unknown }).type === "feedback") {
+          feedbackRef.current?.();
+        } else if (
           value &&
           typeof value === "object" &&
           (value as { type?: unknown }).type === "revision" &&

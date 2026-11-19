@@ -2,6 +2,7 @@ import { Check, Minus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { EditorView } from "@codemirror/view";
 import { rememberAiClipboard } from "../lib/aiClipboard";
+import { locateReviewAnchor } from "../lib/reviewAnchors";
 import type { AssistantSuggestion } from "../types";
 
 type Props = {
@@ -61,12 +62,14 @@ export function SuggestionLayer({
     const surfaceContents = surfaces.map((surface) => surface.view.state.doc.toString());
     const visible: RenderedSuggestion[] = [];
     for (const suggestion of suggestions.filter((candidate) => candidate.status === "open")) {
-      const location = locateQuoteInSurfaces(
-        surfaceContents,
-        suggestion.quote,
-        suggestion.occurrence,
-        surfaces.length === 1 ? suggestion.from : null,
-      );
+      const surfaceIndex = surfaces.findIndex((surface) => surface.id === suggestion.blockId);
+      const anchoredFrom = suggestion.anchor && surfaceIndex >= 0
+        ? locateReviewAnchor(surfaceContents[surfaceIndex], suggestion.quote, suggestion.anchor)
+        : null;
+      const location = suggestion.anchor
+        ? (anchoredFrom === null ? null : { surfaceIndex, from: anchoredFrom })
+        : locateQuoteInSurfaces(surfaceContents, suggestion.quote, suggestion.occurrence,
+          surfaces.length === 1 ? suggestion.from : null);
       if (!location) continue;
       const surface = surfaces[location.surfaceIndex];
       if (!surface) continue;
@@ -239,6 +242,8 @@ function SuggestionBubble({
       <div className="suggestion-body">
         <button className="suggestion-quote" onClick={onFocus}>“{suggestion.quote}”</button>
         <p>{suggestion.explanation}</p>
+        <span className="suggestion-reviewer">{suggestion.reviewer}</span>
+        {suggestion.sourceUrl && <a className="suggestion-source" href={suggestion.sourceUrl} target="_blank" rel="noreferrer">Source</a>}
       </div>
       {suggestion.replacement !== null && (
         <footer>

@@ -8,19 +8,28 @@ export class DocumentRoom extends DurableObject<AppEnv> {
     }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    this.ctx.acceptWebSocket(server);
+    const userId = new URL(request.url).searchParams.get("reviewUser");
+    this.ctx.acceptWebSocket(server, userId ? [`review:${userId}`] : []);
     return new Response(null, { status: 101, webSocket: client });
   }
 
   async broadcastRevision(revision: number, authorName: string): Promise<void> {
-    const message = JSON.stringify({ type: "revision", revision, authorName });
-    for (const socket of this.ctx.getWebSockets()) {
+    this.broadcast({ type: "revision", revision, authorName });
+  }
+
+  async broadcastFeedback(userId: string): Promise<void> {
+    this.broadcast({ type: "feedback" }, `review:${userId}`);
+  }
+
+  private broadcast(event: { type: "revision"; revision: number; authorName: string } | { type: "feedback" }, tag?: string): void {
+    const message = JSON.stringify(event);
+    for (const socket of this.ctx.getWebSockets(tag)) {
       try {
         socket.send(message);
       } catch (error) {
         console.error("Document room socket send failed", error);
         try {
-          socket.close(1011, "Revision notification failed");
+          socket.close(1011, "Document notification failed");
         } catch (closeError) {
           console.error("Document room socket close failed", closeError);
         }

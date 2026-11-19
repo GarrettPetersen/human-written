@@ -413,6 +413,8 @@ export async function saveDocument(
   }
   const title = cleanTitle(body.title);
   const events = validateEvents(body.events);
+  const accepted = acceptedCorrections(events);
+  const acceptanceJson = JSON.stringify(accepted);
   const pastedRanges = existing.provenance_version < 2
     ? rebuildPasteRanges(existing.kind, [...await storedEvents(env, id), ...events])
     : applyPasteRangeEvents(existing.kind, storedPasteRanges(existing.pasted_ranges), events);
@@ -461,6 +463,14 @@ export async function saveDocument(
         spellchecked_characters = spellchecked_characters + ?,
         cut_characters = cut_characters + ?, updated_at = ?
        WHERE id = ? AND revision = ?
+         AND NOT EXISTS (
+           SELECT 1 FROM json_each(?) AS correction WHERE NOT EXISTS (
+             SELECT 1 FROM review_suggestions AS note WHERE note.id = correction.value ->> 'id'
+             AND note.document_id = documents.id AND note.user_id = ? AND note.status = 'open'
+             AND note.replacement = correction.value ->> 'inserted' AND note.quote = correction.value ->> 'removed'
+             AND (note.context_before IS NULL OR note.block_id IS (correction.value ->> 'blockId'))
+           )
+         )
          AND (
            user_id = ? OR EXISTS (
              SELECT 1 FROM document_members
@@ -484,10 +494,19 @@ export async function saveDocument(
       now,
       id,
       body.revision,
+      acceptanceJson,
+      user.id,
       user.id,
       user.id,
     ),
   ];
+  if (accepted.length) {
+    statements.push(env.DB.prepare(`UPDATE review_suggestions SET status = 'accepted', updated_at = ?
+      WHERE document_id = ? AND user_id = ? AND status = 'open'
+        AND id IN (SELECT value ->> 'id' FROM json_each(?))
+        AND EXISTS (SELECT 1 FROM documents WHERE id = ? AND last_save_id = ?)`)
+      .bind(now, id, user.id, acceptanceJson, id, saveId));
+  }
 
   for (const event of eventRows) {
     statements.push(
@@ -520,7 +539,7 @@ export async function saveDocument(
 
   const results = await env.DB.batch(statements);
   if (results[0].meta.changes !== 1) {
-    throw new HttpError(409, "This document changed elsewhere. Reload before saving again.");
+    throw new HttpError(409, "The draft or a suggestion changed elsewhere. Reload before saving again.");
   }
 
   context.waitUntil(
@@ -530,6 +549,20 @@ export async function saveDocument(
   );
 
   return getDocument(env, user, id);
+}
+
+function acceptedCorrections(events: IncomingEvent[]) {
+  const ids = new Set<string>();
+  return events.flatMap((event) => {
+    if (event.kind !== "ai" || event.detail?.operation !== "accepted-suggestion") return [];
+    const id = event.detail.suggestionId;
+    const change = event.changes?.[0];
+    if (typeof id !== "string" || ids.has(id) || event.changes?.length !== 1 || !change) {
+      throw new HttpError(400, "An accepted correction must match a single open suggestion.");
+    }
+    ids.add(id);
+    return [{ id, inserted: change.inserted, removed: change.removed, blockId: change.blockId ?? null }];
+  });
 }
 
 export async function setArchived(
@@ -845,8 +878,8 @@ export async function documentLive(
   user: UserRow,
   id: string,
 ): Promise<Response> {
-  await accessibleDocument(env, user.id, id);
-  return env.DOCUMENT_ROOMS.getByName(id).fetch(request);
+  const document = await accessibleDocument(env, user.id, id);
+  return roomConnection(request, env, document.id, document.access_role === "viewer" ? undefined : user.id);
 }
 
 type PublicDocumentRow = Pick<
@@ -977,5 +1010,11 @@ export async function publicSharedLive(
   token: string,
 ): Promise<Response> {
   const document = await sharedDocumentByToken(env, token);
-  return env.DOCUMENT_ROOMS.getByName(document.id).fetch(request);
+  return roomConnection(request, env, document.id);
+}
+
+function roomConnection(request: Request, env: AppEnv, id: string, reviewer?: string): Promise<Response> {
+  const internal = new URL("/live", request.url);
+  if (reviewer) internal.searchParams.set("reviewUser", reviewer);
+  return env.DOCUMENT_ROOMS.getByName(id).fetch(new Request(internal, request));
 }

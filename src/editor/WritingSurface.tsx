@@ -42,7 +42,6 @@ type Props = {
   readOnly?: boolean;
   onChange: (value: string, ranges: PasteRange[], events: ProvenanceEvent[]) => void;
   onModEnter?: () => void;
-  onContextChange?: (context: { from: number; to: number; blockId?: string }) => void;
   onGeometryChange?: () => void;
 };
 
@@ -68,20 +67,17 @@ export const WritingSurface = forwardRef<WritingSurfaceHandle, Props>(function W
   readOnly = false,
   onChange,
   onModEnter,
-  onContextChange,
   onGeometryChange,
 }, forwardedRef) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const onModEnterRef = useRef(onModEnter);
-  const onContextChangeRef = useRef(onContextChange);
   const onGeometryChangeRef = useRef(onGeometryChange);
   const initialRef = useRef({ value: initialValue, ranges: initialRanges });
 
   onChangeRef.current = onChange;
   onModEnterRef.current = onModEnter;
-  onContextChangeRef.current = onContextChange;
   onGeometryChangeRef.current = onGeometryChange;
 
   useImperativeHandle(forwardedRef, () => ({
@@ -197,9 +193,6 @@ export const WritingSurface = forwardRef<WritingSurfaceHandle, Props>(function W
             eventsFromUpdate(update, blockId),
           );
         }
-        if (update.docChanged || update.selectionSet || update.viewportChanged || update.geometryChanged) {
-          reportContext(update.view, blockId, onContextChangeRef.current);
-        }
         if (update.viewportChanged || update.geometryChanged) {
           window.requestAnimationFrame(() => onGeometryChangeRef.current?.());
         }
@@ -218,7 +211,6 @@ export const WritingSurface = forwardRef<WritingSurfaceHandle, Props>(function W
     const state = EditorState.create({ doc: initialRef.current.value, extensions });
     const view = new EditorView({ state, parent: host.current });
     viewRef.current = view;
-    reportContext(view, blockId, onContextChangeRef.current);
     if (autoFocus) view.focus();
     return () => {
       viewRef.current = null;
@@ -314,19 +306,4 @@ function isInternalClipboard(value: unknown): value is InternalClipboard {
       range.sourceEventId.length > 0 &&
       (range.sourceKind === undefined || range.sourceKind === "external" || range.sourceKind === "ai" || range.sourceKind === "spellcheck"),
     );
-}
-
-function reportContext(
-  view: EditorView,
-  blockId: string | undefined,
-  callback: Props["onContextChange"],
-): void {
-  if (!callback) return;
-  const first = view.visibleRanges[0];
-  const last = view.visibleRanges.at(-1);
-  callback({
-    from: first?.from ?? view.state.selection.main.from,
-    to: last?.to ?? view.state.selection.main.to,
-    blockId,
-  });
 }

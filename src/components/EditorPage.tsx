@@ -7,6 +7,7 @@ import {
   Download,
   FileText,
   Languages,
+  MessageSquareText,
   Moon,
   RotateCcw,
   Share2,
@@ -25,8 +26,9 @@ import { parseThread, threadAsText } from "../lib/thread";
 import { useRevisionStream } from "../lib/useRevisionStream";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery";
 import { onAppUpdateAvailable } from "../lib/useAppFreshness";
+import { directAssistants, reviewLaunchUrl, reviewRequest, type DirectAssistant } from "../lib/reviewHandoff";
 import type { AssistantSuggestion, DocumentRecord, PasteRange, ProvenanceEvent, ThreadBlock } from "../types";
-import { AssistantPanel } from "./AssistantPanel";
+import { ReviewDialog } from "./ReviewDialog";
 import { AutoGrowingTitle } from "./AutoGrowingTitle";
 import { FloatingMenu } from "./FloatingMenu";
 import { HistoryModal } from "./HistoryModal";
@@ -63,6 +65,13 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const [editorGeneration, setEditorGeneration] = useState(0);
   const [remoteConflict, setRemoteConflict] = useState(false);
   const [suggestions, setSuggestions] = useState<AssistantSuggestion[]>([]);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewSaveError, setReviewSaveError] = useState<string | null>(null);
+  const [preferredAssistant, setPreferredAssistant] = useState(() => {
+    const stored = localStorage.getItem("humanpenned-review-assistant");
+    return directAssistants.find((assistant) => assistant.id === stored) ?? null;
+  });
   const [geometryVersion, setGeometryVersion] = useState(0);
   const draftRef = useRef<DocumentRecord | null>(null);
   const revisionRef = useRef(0);
@@ -73,8 +82,28 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const latestRemoteRevision = useRef(0);
   const writingSurface = useRef<WritingSurfaceHandle>(null);
   const threadEditor = useRef<ThreadEditorHandle>(null);
-  const activeContext = useRef<{ from: number; to: number; blockId?: string } | null>(null);
-  const receiveSuggestions = useCallback((next: AssistantSuggestion[]) => setSuggestions(next), []);
+  const feedbackVersion = useRef(0);
+  const feedbackEdits = useRef(new Map<string, Partial<AssistantSuggestion>>());
+  const canReview = !!draft && draft.accessRole !== "viewer";
+  const refreshFeedback = useCallback(async () => {
+    if (!canReview) return;
+    const version = ++feedbackVersion.current;
+    try {
+      const { suggestions: notes } = await api.feedback(id);
+      if (version !== feedbackVersion.current) return;
+      setSuggestions(notes.map((note) => ({ ...note, ...feedbackEdits.current.get(note.id) })));
+      setFeedbackError(null);
+    } catch (error) {
+      if (version === feedbackVersion.current) setFeedbackError(error instanceof Error ? error.message : "Could not load review feedback.");
+    }
+  }, [canReview, id]);
+
+  useEffect(() => {
+    setSuggestions([]);
+    feedbackEdits.current.clear();
+    void refreshFeedback();
+    return () => { feedbackVersion.current++; };
+  }, [refreshFeedback]);
 
   const adoptRemote = useCallback((loaded: DocumentRecord, events: ProvenanceEvent[], announce?: string) => {
     if (loaded.kind === "thread") parseThread(loaded.content);
@@ -161,7 +190,8 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       latestRemoteRevision.current = Math.max(latestRemoteRevision.current, revision);
       if (revision > revisionRef.current) checkForRemote(authorName);
     },
-    () => checkForRemote(),
+    () => { checkForRemote(); void refreshFeedback(); },
+    () => void refreshFeedback(),
   );
 
   useEffect(() => {
@@ -362,6 +392,19 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
     }
   }
 
+  function openReview() {
+    setReviewOpen(true);
+    setReviewSaveError(null);
+    void drainSaves().catch((error: unknown) => {
+      setReviewSaveError(error instanceof Error ? error.message : "The draft could not be saved.");
+    });
+  }
+
+  function rememberAssistant(id: DirectAssistant) {
+    localStorage.setItem("humanpenned-review-assistant", id);
+    setPreferredAssistant(directAssistants.find((assistant) => assistant.id === id) ?? null);
+  }
+
   async function loadLatestVersion() {
     setSaveError(null);
     try {
@@ -386,9 +429,12 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
     suggestionId: string,
     patch: Partial<AssistantSuggestion>,
   ) {
+    const pending = { ...feedbackEdits.current.get(suggestionId), ...patch };
+    feedbackEdits.current.set(suggestionId, pending);
     setSuggestions((current) => current.map((suggestion) =>
       suggestion.id === suggestionId ? { ...suggestion, ...patch } : suggestion,
     ));
+    return pending;
   }
 
   async function acceptSuggestion(
@@ -412,11 +458,14 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       showToast("That passage changed, so the suggestion was not applied");
       return;
     }
-    updateSuggestionLocal(suggestion.id, { status: "accepted" });
+    const pending = updateSuggestionLocal(suggestion.id, { status: "accepted" });
     try {
-      await api.updateSuggestion(id, suggestion.id, { status: "accepted" });
+      await drainSaves();
+      if (feedbackEdits.current.get(suggestion.id) === pending) feedbackEdits.current.delete(suggestion.id);
+      void refreshFeedback();
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Could not record the accepted suggestion.");
+      if (feedbackEdits.current.get(suggestion.id) === pending) feedbackEdits.current.delete(suggestion.id);
+      setFeedbackError(error instanceof Error ? error.message : "Could not record the accepted suggestion.");
     }
   }
 
@@ -425,10 +474,20 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
     local: Partial<AssistantSuggestion>,
     remote: Parameters<typeof api.updateSuggestion>[2],
   ) {
-    updateSuggestionLocal(suggestion.id, local);
-    void api.updateSuggestion(id, suggestion.id, remote).catch((error: unknown) => {
-      setSaveError(error instanceof Error ? error.message : "Could not update the suggestion.");
-    });
+    const pending = updateSuggestionLocal(suggestion.id, local);
+    void api.updateSuggestion(id, suggestion.id, remote).then(
+      () => {
+        if (feedbackEdits.current.get(suggestion.id) !== pending) return;
+        feedbackEdits.current.delete(suggestion.id);
+        void refreshFeedback();
+      },
+      (error: unknown) => {
+        if (feedbackEdits.current.get(suggestion.id) !== pending) return;
+        feedbackEdits.current.delete(suggestion.id);
+        setSuggestions((current) => current.map((note) => note.id === suggestion.id ? suggestion : note));
+        setFeedbackError(error instanceof Error ? error.message : "Could not update the suggestion.");
+      },
+    );
   }
 
   const wordCount = useMemo(() => {
@@ -444,6 +503,8 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   }
   if (!draft || !document) return <main className="load-state">Opening the page…</main>;
   const editable = draft.accessRole !== "viewer";
+  const reviewPrompt = reviewRequest(window.location.origin, id);
+  const savedForReview = saveState === "saved" && !pendingEvents.current.length && !savePromise.current;
 
   return (
     <main className={`editor-page ${showPaste ? "show-paste" : "hide-paste"}`}>
@@ -486,7 +547,6 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
               variant="page"
               autoFocus={!draft.content}
               onChange={(content, pastedRanges, events) => updateDraft({ content, pastedRanges }, events)}
-              onContextChange={(context) => { activeContext.current = context; }}
               onGeometryChange={() => setGeometryVersion((version) => version + 1)}
             />
           ) : (
@@ -506,7 +566,6 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
               readOnly={!editable}
               onChange={(content, pastedRanges, events) => updateDraft({ content, pastedRanges }, events)}
               onNotice={showToast}
-              onContextChange={(context) => { activeContext.current = context; }}
               onGeometryChange={() => setGeometryVersion((version) => version + 1)}
             />
           </Suspense>
@@ -528,16 +587,15 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
         </div>}
       </div>}
       {toast && <div className="toast" role="status">{toast}</div>}
+      {feedbackError && <div className="toast" role="alert">{feedbackError} <button onClick={() => void refreshFeedback()}>Reload feedback</button></div>}
 
-      <FloatingMenu assistant={
-        <AssistantPanel
-          documentId={id}
-          readOnly={!editable}
-          getActiveContext={() => activeContext.current}
-          beforeAsk={drainSaves}
-          onSuggestionsChange={receiveSuggestions}
-        />
-      }>
+      <FloatingMenu>
+        {editable && !draft.archivedAt && <>
+          {preferredAssistant && savedForReview && <a href={reviewLaunchUrl(preferredAssistant.id, reviewPrompt)}>
+            <MessageSquareText size={16} /> Review with {preferredAssistant.name}
+          </a>}
+          <button onClick={openReview}><MessageSquareText size={16} /> {preferredAssistant ? "Review options…" : "Review with…"}</button>
+        </>}
         <button onClick={() => void leave()}><ArrowLeft size={16} /> All documents</button>
         {draft.kind === "thread" && <button onClick={() => void copyThread()}><Clipboard size={16} /> Copy finished thread</button>}
         <button onClick={() => void openHistory()} disabled={historyLoading}><Clock3 size={16} /> {historyLoading ? "Loading history…" : "Writing history"}</button>
@@ -548,6 +606,10 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
         <button onClick={onToggleTheme}>{dark ? <Sun size={16} /> : <Moon size={16} />} {dark ? "Light page" : "Dark page"}</button>
         {draft.accessRole === "owner" && <button className="menu-danger" onClick={() => void archive()}><Archive size={16} /> Archive</button>}
       </FloatingMenu>
+
+      {reviewOpen && <ReviewDialog documentId={id} prompt={reviewPrompt} ready={savedForReview}
+        saveError={reviewSaveError ?? (saveState === "error" ? saveError : null)} onRetry={openReview}
+        onChoose={rememberAssistant} onClose={() => setReviewOpen(false)} />}
 
       {editable && (
         <SuggestionLayer

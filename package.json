@@ -11,19 +11,21 @@
     "db:migrate:remote": "wrangler d1 migrations apply humanpenned --remote",
     "deploy": "npm run build && wrangler deploy",
     "dev": "vite",
-    "eval:assistant": "tsx scripts/run-assistant-evals.ts",
     "test": "vitest run",
+    "test:review": "npm run build && node scripts/test-review-local.mjs",
     "types": "wrangler types"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.2.4",
+    "@codemirror/commands": "^6.11.0",
     "@codemirror/lang-markdown": "^6.3.4",
     "@codemirror/language": "^6.12.4",
     "@codemirror/lint": "^6.9.7",
-    "@codemirror/commands": "^6.11.0",
     "@codemirror/state": "^6.7.1",
     "@codemirror/view": "^6.43.9",
     "@fontsource/atkinson-hyperlegible": "^5.3.0",
     "@lezer/markdown": "^1.7.2",
+    "@modelcontextprotocol/server": "^2.4.0",
     "@resvg/resvg-wasm": "^2.6.2",
     "codemirror": "^6.0.2",
     "dictionary-en": "^4.0.0",
@@ -36,8 +38,8 @@
     "react-dom": "^19.2.8",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
-    "stripe": "^22.5.0",
-    "twitter-text": "^3.1.0"
+    "twitter-text": "^3.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.53.0",
@@ -48,6 +50,7 @@
     "@types/react-dom": "^19.2.3",
     "@types/twitter-text": "^3.1.10",
     "@vitejs/plugin-react": "^6.0.5",
+    "miniflare": "5.20260815.0-alpha",
     "opentype.js": "^2.0.0",
     "tsx": "^4.23.12",
     "typescript": "^7.0.2",

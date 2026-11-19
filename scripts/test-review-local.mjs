@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { resolve } from "node:path";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+
+const builtWorker = "dist/humanpenned";
+const wasmFiles = (await readdir(`${builtWorker}/assets`)).filter((file) => file.endsWith(".wasm"));
+const worker = new Miniflare(convertV4MiniflareOptions({
+  modules: [{ type: "ESModule", path: resolve(builtWorker, "index.js") },
+    ...wasmFiles.map((file) => ({ type: "CompiledWasm", path: resolve(builtWorker, "assets", file) }))],
+  modulesRoot: builtWorker,
+  compatibilityDate: "2026-08-18",
+  compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
+  d1Databases: ["DB"],
+  kvNamespaces: ["OAUTH_KV"],
+  durableObjects: { DOCUMENT_ROOMS: { className: "DocumentRoom", useSQLite: true } },
+}));
+const origin = "https://humanpenned.test";
+const draft = randomUUID();
+const another = randomUUID();
+const owner = randomUUID();
+const viewer = randomUUID();
+const session = randomUUID();
+const viewerSession = randomUUID();
+const initialText = "I will tpye this draft myself.";
+const documentUrl = `${origin}/documents/${draft}`;
+const now = new Date().toISOString();
+const sessions = { owner: `hp_session=${session}`, viewer: `hp_session=${viewerSession}` };
+const digest = (value) => createHash("sha256").update(value).digest("base64url");
+const call = (path, init) => worker.dispatchFetch(`${origin}${path}`, init);
+const jsonHeaders = { "content-type": "application/json" };
+
+async function expectStatus(response, status) {
+  if (response.status !== status) throw new Error(`Expected HTTP ${status}, got ${response.status}: ${await response.text()}`);
+  return response;
+}
+
+try {
+  const db = await worker.getD1Database("DB");
+  for (const file of (await readdir("migrations")).filter((name) => name.endsWith(".sql")).sort()) {
+    const migration = await readFile(`migrations/${file}`, "utf8");
+    await db.batch(migration.split(";").map((statement) => statement.trim()).filter(Boolean).map((statement) => db.prepare(statement)));
+  }
+  for (const [user, cookie] of [[owner, session], [viewer, viewerSession]]) {
+    await db.prepare("INSERT INTO users (id, google_sub, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(user, user, `${user}@example.test`, "Test writer", now, now).run();
+    await db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+      .bind(digest(cookie), user, "2099-01-01T00:00:00.000Z", now).run();
+  }
+  for (const [index, id] of [draft, another].entries()) {
+    await db.prepare(`INSERT INTO documents (id, user_id, kind, title, content, revision, provenance_version, created_at, updated_at)
+      VALUES (?, ?, 'document', ?, ?, 2, 2, ?, ?)`)
+      .bind(id, owner, index ? "Other private draft" : "Review test", initialText, now, now).run();
+  }
+  await db.prepare("INSERT INTO document_members (document_id, user_id, role, invited_by, created_at, updated_at) VALUES (?, ?, 'viewer', ?, ?, ?)")
+    .bind(draft, viewer, owner, now, now).run();
+
+  const denied = await expectStatus(await call("/mcp", { method: "POST", headers: jsonHeaders }), 401);
+  assert.match(denied.headers.get("www-authenticate"), /resource_metadata/);
+  const metadataUrl = denied.headers.get("www-authenticate").match(/resource_metadata="([^"]+)"/)[1];
+  const metadata = await (await expectStatus(await call(new URL(metadataUrl).pathname), 200)).json();
+  assert.equal(metadata.resource, `${origin}/mcp`);
+  const issuer = await (await expectStatus(await call("/.well-known/oauth-authorization-server"), 200)).json();
+  assert.equal(issuer.client_id_metadata_document_supported, true);
+
+  const redirect = "http://127.0.0.1:4141/callback";
+  const client = await (await expectStatus(await call("/oauth/register", {
+    method: "POST", headers: jsonHeaders, body: JSON.stringify({ client_name: "Review test client",
+      redirect_uris: [redirect], response_types: ["code"], grant_types: ["authorization_code", "refresh_token"],
+      token_endpoint_auth_method: "none" }),
+  }), 201)).json();
+  const verifier = randomUUID() + randomUUID();
+  const authorization = new URLSearchParams({ client_id: client.client_id, redirect_uri: redirect, response_type: "code",
+    scope: "draft:review", state: "review-test", code_challenge: digest(verifier), code_challenge_method: "S256", resource: `${origin}/mcp` });
+  const signIn = await expectStatus(await call(`/authorize?${authorization}`, { redirect: "manual" }), 302);
+  assert.match(signIn.headers.get("location"), /\/api\/auth\/google\/start\?return=/);
+  const consent = await expectStatus(await call(`/authorize?${authorization}`, { headers: { cookie: sessions.owner } }), 200);
+  const form = await consent.text();
+  assert.match(form, /Review test client/);
+  assert.match(form, new RegExp(draft));
+  const handle = form.match(/name="handle" value="([^"]+)"/)[1];
+  const approval = await expectStatus(await call("/authorize", {
+    method: "POST", redirect: "manual", headers: { origin, cookie: [sessions.owner,
+      ...consent.headers.getSetCookie().map((value) => value.split(";")[0])].join("; ") },
+    body: new URLSearchParams({ handle, document: draft, decision: "allow" }),
+  }), 303);
+  const callback = new URL(approval.headers.get("location"));
+  assert.equal(callback.searchParams.get("state"), "review-test");
+  const token = await (await expectStatus(await call("/oauth/token", {
+    method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: callback.searchParams.get("code"),
+      code_verifier: verifier, client_id: client.client_id, redirect_uri: redirect, resource: `${origin}/mcp` }),
+  }), 200)).json();
+
+  let id = 0;
+  async function rpc(method, params) {
+    const response = await expectStatus(await call("/mcp", {
+      method: "POST", headers: { ...jsonHeaders, accept: "application/json, text/event-stream",
+        authorization: `Bearer ${token.access_token}`, "MCP-Protocol-Version": "2025-11-25" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+    }), 200);
+    const envelope = response.headers.get("content-type").includes("text/event-stream")
+      ? JSON.parse((await response.text()).match(/^data: (.+)$/m)[1]) : await response.json();
+    assert.ok(envelope.result, JSON.stringify(envelope.error));
+    return envelope.result;
+  }
+  const initialization = await rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Smoke test", version: "1" } });
+  assert.match(initialization.instructions, /revise in their own voice/);
+  const catalog = await rpc("tools/list", {});
+  assert.deepEqual(catalog.tools.map(({ name }) => name).sort(), ["post_feedback", "read_changes", "read_document", "search_document"]);
+  const tool = (name, args = {}) => rpc("tools/call", { name, arguments: { document_url: documentUrl, ...args } });
+  const read = await tool("read_document");
+  assert.equal(read.structuredContent.text, initialText);
+  assert.ok((await tool("read_document", { document_url: `${origin}/documents/${another}` })).isError);
+  assert.ok((await tool("read_document", { document_url: `https://another.test/documents/${draft}` })).isError);
+  assert.equal((await tool("search_document", { query: "tpye" })).structuredContent.matches[0].from, 7);
+  assert.equal((await tool("read_changes")).structuredContent.first_review, true);
+
+  const editorSocket = (await expectStatus(await call(`/api/documents/${draft}/live`, {
+    headers: { cookie: sessions.owner, upgrade: "websocket" },
+  }), 101)).webSocket;
+  editorSocket.accept();
+  const live = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Feedback did not reach the open editor.")), 3000);
+    editorSocket.addEventListener("message", (event) => { clearTimeout(timer); resolve(JSON.parse(event.data)); }, { once: true });
+  });
+  const suggestion = { category: "typo", quote: "tpye", from: 7, explanation: "Correct the transposed letters.", replacement: "type" };
+  assert.ok((await tool("post_feedback", { revision: 1, suggestions: [suggestion] })).isError);
+  assert.ok((await tool("post_feedback", { revision: 2, suggestions: [{ ...suggestion, replacement: "write the entire thing" }] })).isError);
+  const posted = await tool("post_feedback", { revision: 2, suggestions: [suggestion] });
+  assert.equal(posted.structuredContent?.posted, 1, JSON.stringify(posted));
+  assert.equal((await live).type, "feedback");
+  assert.equal((await tool("post_feedback", { revision: 2, suggestions: [suggestion] })).structuredContent.already_posted, true);
+  const feedbackPath = `/api/documents/${draft}/feedback`;
+  const feedback = await (await expectStatus(await call(feedbackPath, { headers: { cookie: sessions.owner } }), 200)).json();
+  assert.equal(feedback.suggestions.length, 1);
+  assert.equal(feedback.suggestions[0].replacement, "type");
+  await expectStatus(await call(feedbackPath, { headers: { cookie: sessions.viewer } }), 403);
+  assert.equal((await tool("read_document")).structuredContent.text, initialText);
+
+  const acceptance = { id: randomUUID(), kind: "ai", at: now, changes: [{ from: 7, to: 11, inserted: "type", removed: "tpye" }],
+    detail: { operation: "accepted-suggestion", suggestionId: feedback.suggestions[0].id } };
+  const save = await (await expectStatus(await call(`/api/documents/${draft}`, {
+    method: "PATCH", headers: { ...jsonHeaders, cookie: sessions.owner }, body: JSON.stringify({ revision: 2,
+      title: "Review test", content: initialText.replace("tpye", "type"), events: [acceptance] }),
+  }), 200)).json();
+  assert.equal(save.document.pastedRanges[0].sourceKind, "ai");
+  assert.equal((await db.prepare("SELECT status FROM review_suggestions").first()).status, "accepted");
+  assert.match((await tool("read_changes")).structuredContent.changes, /inserted 4 characters "type"/);
+
+  const accessPath = `/api/documents/${draft}/review-access`;
+  const { connections } = await (await expectStatus(await call(accessPath, { headers: { cookie: sessions.owner } }), 200)).json();
+  assert.equal(connections[0].allowed, true);
+  await expectStatus(await call(accessPath, { method: "PATCH", headers: { ...jsonHeaders, cookie: sessions.owner, origin },
+    body: JSON.stringify({ connectionId: connections[0].id, allowed: false }) }), 200);
+  assert.ok((await tool("read_document")).isError);
+  editorSocket.close();
+  console.log("Passed local OAuth, MCP discovery, draft isolation, live feedback, AI provenance and revocation checks.");
+} finally {
+  await worker.dispose();
+}

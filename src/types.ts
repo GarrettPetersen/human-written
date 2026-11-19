@@ -26,7 +26,7 @@ export type DashboardData = {
     aiCharacters: number;
     spellcheckedCharacters: number;
     cutCharacters: number;
-    aiTurns: number;
+    externalReviews: number;
     acceptedSuggestions: number;
   };
   activity: Array<{ day: string; edits: number; writers: number }>;
@@ -264,34 +264,21 @@ export type ThreadBlock = {
   text: string;
 };
 
-export type AssistantSource = {
-  url: string;
-  title: string;
-};
-
-export type AssistantMessage = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  promptKind: "prompt" | "editing_pass" | null;
-  webRequested: boolean;
-  webUsed: boolean;
-  sources: AssistantSource[];
-  createdAt: string;
-};
-
 export type SuggestionCategory = "typo" | "grammar" | "clarity" | "structure" | "style" | "fact";
 
 export type AssistantSuggestion = {
   id: string;
-  messageId: string;
   category: SuggestionCategory;
   quote: string;
   occurrence: number;
   from: number;
   to: number;
+  blockId: string | null;
+  anchor: { before: string; after: string } | null;
   explanation: string;
   replacement: string | null;
+  reviewer: string;
+  sourceUrl: string | null;
   status: "open" | "accepted" | "dismissed";
   position: { x: number; y: number } | null;
   collapsed: boolean;
@@ -299,19 +286,4 @@ export type AssistantSuggestion = {
   updatedAt: string;
 };
 
-export type AssistantEntitlement = {
-  plan: "free" | "pro";
-  planName: string;
-  usage: { usedAiUnits: number };
-  limits: { monthlyAiUnits: number };
-};
-
-export type BillingStatus = AssistantEntitlement & {
-  monthlyPriceUsd: number;
-  subscriptionStatus: string | null;
-  currentPeriodEnd: string | null;
-  tiers: {
-    free: { id: "free"; name: string; monthlyPriceUsd: number; monthlyAiUnits: number };
-    pro: { id: "pro"; name: string; monthlyPriceUsd: number; monthlyAiUnits: number };
-  };
-};
+export type ReviewConnection = { id: string; label: string; allowed: boolean };

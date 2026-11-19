@@ -35,7 +35,7 @@ If either value is absent, the auth endpoint returns a configuration error and t
 ```sh
 npm run check
 npm test
-npm run build
+npm run test:review
 npm run db:migrate:remote
 npm run deploy
 ```
@@ -60,6 +60,10 @@ Creating an export also stores a content-free historical attestation: an opaque 
 
 The verifier reports the final text as typed, externally pasted inside quotations, other external paste, AI-assisted edits, or spellcheck edits. Markdown block quotes and paired straight or curly double quotation marks are recognized as likely quotations. The result is useful process and tamper evidence, not absolute proof of authorship.
 
-## Assistant boundary
+## Review with your own assistant
 
-The editor intentionally exposes no assistant write action. The assistant receives a read-only saved snapshot plus the writer's prompt and returns structured observations rather than replacement prose. Short documents are included in full. For long documents, selected context is paired with server-side `search_document` and `read_document` tools over the complete saved text. The behavioral contract is documented in `docs/assistant-boundary.md`.
+In the feather menu, choose **Review with…**. Open a prefilled request in Grok Bot, Codex, or Claude Desktop, or choose **Copy review request** to paste into an existing conversation or Muse Code. The request carries a private document link. Add the MCP endpoint (`https://humanpenned.com/mcp` in production) to the assistant once, then sign in and approve the draft. Manage each assistant’s access from the same menu. Browser ChatGPT requires a supported MCP plugin or custom connector for the account.
+
+The assistant can read and search the saved draft, review changes since its last pass, and leave inline comments or small proposed corrections. Only the writer can accept a correction. The save records its AI-assisted provenance and updates the suggestion together. See [the review tool contract](docs/assistant-boundary.md).
+
+`npm run test:review` exercises the built Worker using an isolated D1 database, KV, and Durable Object. It needs no real Google login, model credits, or production resources. When releasing, apply migration `0010` before deploying. Wrangler provisions the `OAUTH_KV` binding on the first deploy.

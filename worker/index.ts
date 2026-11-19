@@ -22,8 +22,9 @@ import {
   saveDocument,
   setArchived,
 } from "./documents";
-import { askAssistant, assistantState, updateSuggestion } from "./assistant";
-import { billingStatus, createCheckout, createPortal, stripeWebhook } from "./billing";
+import { isReviewProtocolPath, reviewOAuth } from "./review-oauth";
+import { reviewAccess } from "./review-access";
+import { listSuggestions, updateSuggestion } from "./review-suggestions";
 import { dashboard } from "./dashboard";
 import { HttpError, json, methodNotAllowed } from "./http";
 import type { AppEnv } from "./types";
@@ -100,9 +101,6 @@ async function api(request: Request, env: AppEnv, context: ExecutionContext): Pr
   if (pathname === "/api/auth/logout") {
     return request.method === "POST" ? logout(request, env) : methodNotAllowed(["POST"]);
   }
-  if (pathname === "/api/stripe/webhook") {
-    return request.method === "POST" ? stripeWebhook(request, env) : methodNotAllowed(["POST"]);
-  }
 
   const sharedMatch = pathname.match(/^\/api\/shared\/([^/]+)(?:\/(live))?$/);
   if (sharedMatch) {
@@ -138,41 +136,23 @@ async function api(request: Request, env: AppEnv, context: ExecutionContext): Pr
   if (pathname === "/api/dashboard") {
     return request.method === "GET" ? dashboard(env, user) : methodNotAllowed(["GET"]);
   }
-  if (pathname === "/api/billing") {
-    return request.method === "GET" ? billingStatus(env, user) : methodNotAllowed(["GET"]);
-  }
-  if (pathname === "/api/billing/checkout") {
-    return request.method === "POST" ? createCheckout(request, env, user) : methodNotAllowed(["POST"]);
-  }
-  if (pathname === "/api/billing/portal") {
-    return request.method === "POST" ? createPortal(request, env, user) : methodNotAllowed(["POST"]);
-  }
   if (pathname === "/api/documents") {
     if (request.method === "GET") return listDocuments(request, env, user);
     if (request.method === "POST") return createDocument(request, env, user);
     return methodNotAllowed(["GET", "POST"]);
   }
 
-  const suggestionMatch = pathname.match(/^\/api\/documents\/([^/]+)\/assistant\/suggestions\/([^/]+)$/);
+  const suggestionMatch = pathname.match(/^\/api\/documents\/([^/]+)\/feedback(?:\/([^/]+))?$/);
   if (suggestionMatch) {
-    return request.method === "PATCH"
-      ? updateSuggestion(
-          request,
-          env,
-          user,
-          decodeURIComponent(suggestionMatch[1]),
-          decodeURIComponent(suggestionMatch[2]),
-        )
-      : methodNotAllowed(["PATCH"]);
+    const documentId = decodeURIComponent(suggestionMatch[1]);
+    if (suggestionMatch[2] === undefined) return request.method === "GET"
+      ? listSuggestions(env, user.id, documentId) : methodNotAllowed(["GET"]);
+    return request.method === "PATCH" ? updateSuggestion(request, env, user.id, documentId,
+      decodeURIComponent(suggestionMatch[2])) : methodNotAllowed(["PATCH"]);
   }
 
-  const assistantMatch = pathname.match(/^\/api\/documents\/([^/]+)\/assistant$/);
-  if (assistantMatch) {
-    const documentId = decodeURIComponent(assistantMatch[1]);
-    if (request.method === "GET") return assistantState(env, user, documentId);
-    if (request.method === "POST") return askAssistant(request, env, user, documentId);
-    return methodNotAllowed(["GET", "POST"]);
-  }
+  const reviewAccessMatch = pathname.match(/^\/api\/documents\/([^/]+)\/review-access$/);
+  if (reviewAccessMatch) return reviewAccess(request, env, user.id, decodeURIComponent(reviewAccessMatch[1]));
 
   const match = pathname.match(/^\/api\/documents\/([^/]+)(?:\/(archive|events|evidence|sharing|live))?$/);
   if (!match) throw new HttpError(404, "API route not found.");
@@ -209,6 +189,8 @@ async function api(request: Request, env: AppEnv, context: ExecutionContext): Pr
 export default {
   async fetch(request: Request, env: AppEnv, context: ExecutionContext): Promise<Response> {
     try {
+      const url = new URL(request.url);
+      if (isReviewProtocolPath(url.pathname)) return await reviewOAuth(url.origin).fetch(request, env, context);
       return await api(request, env, context);
     } catch (error) {
       if (error instanceof HttpError) return json({ error: error.message }, { status: error.status });

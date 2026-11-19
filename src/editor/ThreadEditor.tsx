@@ -13,7 +13,6 @@ type Props = {
   readOnly?: boolean;
   onChange: (content: string, ranges: PasteRange[], events: ProvenanceEvent[]) => void;
   onNotice: (message: string) => void;
-  onContextChange?: (context: { from: number; to: number; blockId?: string }) => void;
   onGeometryChange?: () => void;
 };
 
@@ -38,7 +37,6 @@ export const ThreadEditor = forwardRef<ThreadEditorHandle, Props>(function Threa
   readOnly = false,
   onChange,
   onNotice,
-  onContextChange,
   onGeometryChange,
 }, forwardedRef) {
   const [blocks, setBlocks] = useState(() => parseThread(initialContent));
@@ -160,7 +158,6 @@ export const ThreadEditor = forwardRef<ThreadEditorHandle, Props>(function Threa
                 readOnly={readOnly}
                 onChange={(text, blockRanges, events) => updateBlock(block.id, text, blockRanges, events)}
                 onModEnter={() => addBlock(block.id)}
-                onContextChange={onContextChange}
                 onGeometryChange={onGeometryChange}
               />
               <footer className="thread-block__footer">

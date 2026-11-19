@@ -1,8 +1,6 @@
 import type {
-  AssistantEntitlement,
-  AssistantMessage,
   AssistantSuggestion,
-  BillingStatus,
+  ReviewConnection,
   CollaboratorRole,
   DocumentKind,
   DocumentRecord,
@@ -113,43 +111,23 @@ export const api = {
     request<{ document: PublicDocument }>(
       `/api/shared/${encodeURIComponent(token)}${includeProvenance ? "?provenance=1" : ""}`,
     ),
-  assistant: (id: string) =>
-    request<{
-      messages: AssistantMessage[];
-      suggestions: AssistantSuggestion[];
-      entitlement: AssistantEntitlement;
-    }>(`/api/documents/${id}/assistant`),
-  askAssistant: (
-    id: string,
-    body: {
-      prompt: string;
-      openAiSearch: boolean;
-      activeContext: { from: number; to: number; blockId?: string } | null;
-    },
-  ) =>
-    request<{
-      userMessage: AssistantMessage;
-      assistantMessage: AssistantMessage;
-      suggestions: AssistantSuggestion[];
-      entitlement: AssistantEntitlement;
-    }>(`/api/documents/${id}/assistant`, {
-      method: "POST",
-      body: JSON.stringify(body),
+  feedback: (id: string) => request<{ suggestions: AssistantSuggestion[] }>(`/api/documents/${id}/feedback`),
+  reviewAccess: (id: string) => request<{ connections: ReviewConnection[] }>(`/api/documents/${id}/review-access`),
+  setReviewAccess: (id: string, connectionId: string, allowed: boolean) =>
+    request<{ connections: ReviewConnection[] }>(`/api/documents/${id}/review-access`, {
+      method: "PATCH", body: JSON.stringify({ connectionId, allowed }),
     }),
   updateSuggestion: (
     documentId: string,
     suggestionId: string,
     body: {
-      status?: AssistantSuggestion["status"];
+      status?: "dismissed";
       positionX?: number;
       positionY?: number;
       collapsed?: boolean;
     },
   ) => request<{ ok: true }>(
-    `/api/documents/${documentId}/assistant/suggestions/${suggestionId}`,
+    `/api/documents/${documentId}/feedback/${encodeURIComponent(suggestionId)}`,
     { method: "PATCH", body: JSON.stringify(body) },
   ),
-  billing: () => request<BillingStatus>("/api/billing"),
-  checkout: () => request<{ url: string }>("/api/billing/checkout", { method: "POST" }),
-  billingPortal: () => request<{ url: string }>("/api/billing/portal", { method: "POST" }),
 };

@@ -3,10 +3,7 @@
   "name": "humanpenned",
   "main": "worker/index.ts",
   "compatibility_date": "2026-08-18",
-  "compatibility_flags": ["nodejs_compat"],
-  "vars": {
-    "STRIPE_PRICE_ID": "price_1U5uQHD37bfmtbtGTQLsBNpT"
-  },
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "routes": [
     {
       "pattern": "humanpenned.com",
@@ -19,6 +16,10 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": [
       "/api/*",
+      "/mcp",
+      "/authorize",
+      "/oauth/*",
+      "/.well-known/*",
       "/",
       "/index.html",
       "/share-card.png",
@@ -35,6 +36,7 @@
       "migrations_dir": "migrations"
     }
   ],
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "durable_objects": {
     "bindings": [
       {

@@ -17,11 +17,12 @@ export function reviewRequest(origin: string, documentId: string, documentTitle:
     `If you need to connect Human Penned, its MCP server is ${server.href}. Ask me to approve access to this draft if needed.`;
 }
 
-export function reviewLaunchUrl(assistant: DirectAssistant, prompt: string): string {
+export function reviewLaunchUrl(assistant: DirectAssistant | "chatgpt-web", prompt: string): string {
   const text = encodeURIComponent(assistant === "grok-bot" ? prompt.replace(/\r\n?|\n/g, " ") : prompt);
   switch (assistant) {
     case "grok-bot": return `grokbot://app/v1/prompt?text=${text}`;
     case "claude-desktop": return `claude://claude.ai/new?q=${text}`;
     case "codex": return `codex://threads/new?prompt=${text}`;
+    case "chatgpt-web": return `https://chatgpt.com/?prompt=${text}`;
   }
 }

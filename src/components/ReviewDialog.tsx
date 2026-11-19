@@ -156,7 +156,7 @@ export function ReviewDialog({ documentId, prompt, ready, saveError, focusedConn
               }}>{assistant.id === "grok-bot" ? "Copy and open Grok Bot" : assistant.name} <ExternalLink size={14} aria-hidden="true" /></a>
           ))}
           <a className="button" href="https://claude.ai/new" target="_blank" rel="noreferrer" onClick={() => void copy("request")}>Copy and open Claude web</a>
-          <a className="button" href="https://chatgpt.com/" target="_blank" rel="noreferrer" onClick={() => void copy("request")}>Copy and open ChatGPT web</a>
+          <a className="button" href={reviewLaunchUrl("chatgpt-web", prompt)} target="_blank" rel="noreferrer" onClick={() => void copy("request")}>Copy and open ChatGPT web</a>
           <button className="button button--ink" disabled={working} onClick={() => void copy("request")}>
             {copied === "request" ? <Check size={15} /> : <Clipboard size={15} />} Copy review request
           </button>

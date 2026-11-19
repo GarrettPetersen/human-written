@@ -25,6 +25,13 @@ describe("external review handoff", () => {
     expect(url.searchParams.get("text")).toBe("Review Fan Ye & the Later Han. Use the draft title. Leave inline comments.");
   });
 
+  it("opens ChatGPT web with an unsent prompt and preserves the full request", () => {
+    const request = reviewRequest(origin, id, 'Fan Ye & the Later Han + 漢 #1');
+    const url = new URL(reviewLaunchUrl("chatgpt-web", request));
+    expect(url.origin + url.pathname).toBe("https://chatgpt.com/");
+    expect(Array.from(url.searchParams.entries())).toEqual([["prompt", request]]);
+  });
+
   it("keeps the title on one line and handles an untitled draft", () => {
     expect(reviewRequest(origin, id, '  Essay\n“A title” 📚  ')).toContain('Draft title: "Essay “A title” 📚"\n');
     expect(reviewRequest(origin, id, " \n ")).toContain('Draft title: "Untitled"\n');

@@ -11,6 +11,8 @@ export const activeReviewDocument = `documents.archived_at IS NULL AND (
   )
 )`;
 
+export const reviewDisplayName = "COALESCE(review_connections.reviewer_name, review_connections.label)";
+
 export const grantedDocument = `FROM review_grants
   JOIN review_connections ON review_connections.id = review_grants.connection_id
   JOIN documents ON documents.id = review_grants.document_id
@@ -52,11 +54,13 @@ export async function reviewAccess(request: Request, env: AppEnv, userId: string
     return methodNotAllowed(["GET", "PATCH"]);
   }
 
-  const { results } = await env.DB.prepare(`SELECT review_connections.id, label,
+  const { results } = await env.DB.prepare(`SELECT review_connections.id, ${reviewDisplayName} AS label,
+    review_connections.label AS client_label,
     review_grants.document_id IS NOT NULL AS allowed
     FROM review_connections LEFT JOIN review_grants ON review_grants.connection_id = review_connections.id
       AND review_grants.document_id = ?
     WHERE user_id = ? ORDER BY label, review_connections.id`).bind(documentId, userId)
-    .all<{ id: string; label: string; allowed: number }>();
-  return json({ connections: results.map(({ id, label, allowed }) => ({ id, label, allowed: allowed === 1 })) });
+    .all<{ id: string; label: string; client_label: string; allowed: number }>();
+  return json({ connections: results.map(({ id, label, client_label, allowed }) =>
+    ({ id, label, clientLabel: client_label, allowed: allowed === 1 })) });
 }

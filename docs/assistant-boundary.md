@@ -2,6 +2,7 @@
 
 Connect Human Penned with the writer’s own MCP client. Authentication uses OAuth with the writer’s existing Human Penned account. The writer explicitly grants a connected client access per draft and can revoke it in the feather menu. Clients can read and leave private feedback for the signed-in writer. Public links, view-only collaborators, and archived drafts do not grant MCP access.
 
+- `identify_reviewer` records the assistant’s user-visible name for its own authorized connection. The feather menu also shows the registered connector name when it differs. New comments use the display name, and previous comments retain their original attribution.
 - `read_document` returns the saved revision and pages of Markdown or X post text. Offsets are UTF-16. Follow the pagination fields when present.
 - `search_document` finds exact passages across the saved draft, with offsets and X post IDs.
 - `read_changes` reports saved changes since that connection’s last completed review. The first review starts with the full saved draft. Treat an excerpt as a locator and read the draft for context.

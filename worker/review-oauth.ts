@@ -89,7 +89,7 @@ async function authorize(request: Request, env: OAuthEnv): Promise<Response> {
     const options = documents.results.map(({ id, title }) =>
       `<option value="${html(id)}">${html(title)}</option>`).join("");
     return consentPage(`<h1>Connect ${html(client.clientName)}</h1>
-      <p>Allow this assistant to read one saved draft and leave suggestions. You apply any changes yourself.</p>
+      <p>Allow this assistant to read one saved draft and leave suggestions until you disable access in Human Penned. You apply any changes yourself.</p>
       <p>Signed in as ${html(user.email)}. The connection returns to ${html(client.redirectHost)}.${client.redirectIsLoopback ? " Only approve if you started this in a trusted app on this device." : ""}</p>
       <form method="post" action="/authorize">
         <input type="hidden" name="handle" value="${html(handle)}">

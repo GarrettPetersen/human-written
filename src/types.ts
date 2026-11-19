@@ -278,6 +278,7 @@ export type AssistantSuggestion = {
   explanation: string;
   replacement: string | null;
   reviewer: string;
+  connectionId: string | null;
   sourceUrl: string | null;
   status: "open" | "accepted" | "dismissed";
   position: { x: number; y: number } | null;
@@ -286,4 +287,4 @@ export type AssistantSuggestion = {
   updatedAt: string;
 };
 
-export type ReviewConnection = { id: string; label: string; allowed: boolean };
+export type ReviewConnection = { id: string; label: string; clientLabel: string; allowed: boolean };

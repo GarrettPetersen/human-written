@@ -62,8 +62,10 @@ The verifier reports the final text as typed, externally pasted inside quotation
 
 ## Review with your own assistant
 
-In the feather menu, choose **Review with…**. Open a prefilled request in Grok Bot, Codex, or Claude Desktop, or choose **Copy review request** to paste into an existing conversation or Muse Code. The request carries a private document link. Add the MCP endpoint (`https://humanpenned.com/mcp` in production) to the assistant once, then sign in and approve the draft. Manage each assistant’s access from the same menu. Browser ChatGPT requires a supported MCP plugin or custom connector for the account.
+In the feather menu, choose **Review with…**. Codex and Claude Desktop open a prefilled request. **Copy and open Grok Bot** copies the request and opens your primary Bot’s chat. If the prompt does not appear, paste it into the message box. Choose **Copy review request** to paste into an existing conversation or Muse Code.
 
-The assistant can read and search the saved draft, review changes since its last pass, and leave inline comments or small proposed corrections. Only the writer can accept a correction. The save records its AI-assisted provenance and updates the suggestion together. See [the review tool contract](docs/assistant-boundary.md).
+The request carries a private document link. Connect the assistant to the MCP endpoint (`https://humanpenned.com/mcp` in production) once. For another draft, choose **Allow and copy request** next to a connected assistant. It can read the saved draft and post feedback on follow-ups until you choose **Disable access**. Browser ChatGPT requires a supported MCP plugin or custom connector for the account.
 
-`npm run test:review` exercises the built Worker using an isolated D1 database, KV, and Durable Object. It needs no real Google login, model credits, or production resources. When releasing, apply migration `0010` before deploying. Wrangler provisions the `OAUTH_KV` binding on the first deploy.
+The assistant can read and search the saved draft, review changes since its last pass, and leave inline comments or small proposed corrections. Select an assistant’s name on an inline comment to see its access settings for the draft. Only the writer can accept a correction. The save records its AI-assisted provenance and updates the suggestion together. See [the review tool contract](docs/assistant-boundary.md).
+
+`npm run test:review` exercises the built Worker using an isolated D1 database, KV, and Durable Object. It needs no real Google login, model credits, or production resources. Apply pending D1 migrations before deploying. Wrangler provisions the `OAUTH_KV` binding on the first deploy.

@@ -106,9 +106,24 @@ try {
   }
   const initialization = await rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Smoke test", version: "1" } });
   assert.match(initialization.instructions, /revise in their own voice/);
+  assert.match(initialization.instructions, /identify_reviewer/);
   const catalog = await rpc("tools/list", {});
-  assert.deepEqual(catalog.tools.map(({ name }) => name).sort(), ["post_feedback", "read_changes", "read_document", "search_document"]);
+  assert.deepEqual(catalog.tools.map(({ name }) => name).sort(), ["identify_reviewer", "post_feedback", "read_changes", "read_document", "search_document"]);
   const tool = (name, args = {}) => rpc("tools/call", { name, arguments: { document_url: documentUrl, ...args } });
+  const accessPath = `/api/documents/${draft}/review-access`;
+  async function readAccess() {
+    return (await (await expectStatus(await call(accessPath, { headers: { cookie: sessions.owner } }), 200)).json()).connections;
+  }
+  const [connection] = await readAccess();
+  const authorConnectionId = connection.id;
+  assert.deepEqual(connection, { id: authorConnectionId, label: "Review test client", clientLabel: "Review test client", allowed: true });
+  assert.ok((await tool("identify_reviewer", { document_url: `${origin}/documents/${another}`, display_name: "Other bot" })).isError);
+  assert.ok((await tool("identify_reviewer", { display_name: " \n " })).isError);
+  assert.ok((await tool("identify_reviewer", { display_name: "Review\nBot" })).isError);
+  const displayName = "Test bot — 編集";
+  const identified = await tool("identify_reviewer", { display_name: `  ${displayName}  ` });
+  assert.deepEqual(identified.structuredContent, { display_name: displayName, connector_name: "Review test client" });
+  assert.deepEqual(await readAccess(), [{ ...connection, label: displayName }]);
   const read = await tool("read_document");
   assert.equal(read.structuredContent.text, initialText);
   assert.ok((await tool("read_document", { document_url: `${origin}/documents/${another}` })).isError);
@@ -131,10 +146,14 @@ try {
   assert.equal(posted.structuredContent?.posted, 1, JSON.stringify(posted));
   assert.equal((await live).type, "feedback");
   assert.equal((await tool("post_feedback", { revision: 2, suggestions: [suggestion] })).structuredContent.already_posted, true);
+  const newName = "Test bot renamed";
+  assert.equal((await tool("identify_reviewer", { display_name: newName })).structuredContent.display_name, newName);
   const feedbackPath = `/api/documents/${draft}/feedback`;
   const feedback = await (await expectStatus(await call(feedbackPath, { headers: { cookie: sessions.owner } }), 200)).json();
   assert.equal(feedback.suggestions.length, 1);
   assert.equal(feedback.suggestions[0].replacement, "type");
+  assert.equal(feedback.suggestions[0].reviewer, displayName);
+  assert.equal(feedback.suggestions[0].connectionId, authorConnectionId);
   await expectStatus(await call(feedbackPath, { headers: { cookie: sessions.viewer } }), 403);
   assert.equal((await tool("read_document")).structuredContent.text, initialText);
 
@@ -147,15 +166,37 @@ try {
   assert.equal(save.document.pastedRanges[0].sourceKind, "ai");
   assert.equal((await db.prepare("SELECT status FROM review_suggestions").first()).status, "accepted");
   assert.match((await tool("read_changes")).structuredContent.changes, /inserted 4 characters "type"/);
+  const reread = await tool("read_document");
+  assert.equal(reread.structuredContent.text, initialText.replace("tpye", "type"));
+  assert.equal((await tool("post_feedback", { revision: reread.structuredContent.revision, suggestions: [] })).structuredContent.posted, 0);
 
-  const accessPath = `/api/documents/${draft}/review-access`;
-  const { connections } = await (await expectStatus(await call(accessPath, { headers: { cookie: sessions.owner } }), 200)).json();
-  assert.equal(connections[0].allowed, true);
-  await expectStatus(await call(accessPath, { method: "PATCH", headers: { ...jsonHeaders, cookie: sessions.owner, origin },
-    body: JSON.stringify({ connectionId: connections[0].id, allowed: false }) }), 200);
+  const duplicateLabelId = randomUUID();
+  await db.prepare("INSERT INTO review_connections (id, user_id, client_id, label, reviewer_name) VALUES (?, ?, ?, ?, ?)")
+    .bind(duplicateLabelId, owner, randomUUID(), "Review test client", newName).run();
+  const connections = await readAccess();
+  assert.deepEqual(connections.find(({ id }) => id === authorConnectionId), { ...connection, label: newName });
+  assert.equal(connections.find(({ id }) => id === duplicateLabelId).allowed, false);
+  async function setAccess(id, allowed, connectionId = authorConnectionId) {
+    const response = await expectStatus(await call(`/api/documents/${id}/review-access`, {
+      method: "PATCH", headers: { ...jsonHeaders, cookie: sessions.owner, origin },
+      body: JSON.stringify({ connectionId, allowed }),
+    }), 200);
+    const { connections } = await response.json();
+    assert.equal(connections.find(({ id }) => id === connectionId).allowed, allowed);
+    return connections;
+  }
+  await setAccess(draft, true, duplicateLabelId);
+  await setAccess(another, true);
+  const otherUrl = `${origin}/documents/${another}`;
+  assert.equal((await tool("read_document", { document_url: otherUrl })).structuredContent.title, "Other private draft");
+  const afterDisable = await setAccess(draft, false);
+  assert.equal(afterDisable.find(({ id }) => id === duplicateLabelId).allowed, true);
+  assert.ok((await tool("identify_reviewer", { display_name: "Revoked bot" })).isError);
   assert.ok((await tool("read_document")).isError);
+  assert.ok((await tool("post_feedback", { revision: reread.structuredContent.revision, suggestions: [] })).isError);
+  assert.equal((await tool("read_document", { document_url: otherUrl })).structuredContent.title, "Other private draft");
   editorSocket.close();
-  console.log("Passed local OAuth, MCP discovery, draft isolation, live feedback, AI provenance and revocation checks.");
+  console.log("Passed local OAuth, MCP discovery, assistant names, draft isolation, live feedback, AI provenance, follow-up reviews and revocation checks.");
 } finally {
   await worker.dispose();
 }

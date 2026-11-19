@@ -14,6 +14,7 @@ type Props = {
   onDismiss: (suggestion: AssistantSuggestion) => void;
   onMove: (suggestion: AssistantSuggestion, position: { x: number; y: number }) => void;
   onCollapse: (suggestion: AssistantSuggestion, collapsed: boolean) => void;
+  onManageAccess?: (connectionId: string) => void;
 };
 
 export type SuggestionSurface = {
@@ -41,6 +42,7 @@ export function SuggestionLayer({
   onDismiss,
   onMove,
   onCollapse,
+  onManageAccess,
 }: Props) {
   const [dragPositions, setDragPositions] = useState<Record<string, { x: number; y: number }>>({});
 
@@ -121,6 +123,7 @@ export function SuggestionLayer({
           onAccept={() => onAccept(item.suggestion, item.surfaceId, item.from, item.to)}
           onDismiss={() => onDismiss(item.suggestion)}
           onCollapse={() => onCollapse(item.suggestion, !item.suggestion.collapsed)}
+          onManageAccess={onManageAccess}
           onDrag={(position) => setDragPositions((current) => ({
             ...current,
             [item.suggestion.id]: constrain(position, item.suggestion.collapsed),
@@ -142,6 +145,7 @@ function SuggestionBubble({
   onAccept,
   onDismiss,
   onCollapse,
+  onManageAccess,
   onDrag,
   onDragEnd,
 }: {
@@ -150,6 +154,7 @@ function SuggestionBubble({
   onAccept: () => void;
   onDismiss: () => void;
   onCollapse: () => void;
+  onManageAccess?: (connectionId: string) => void;
   onDrag: (position: { x: number; y: number }) => void;
   onDragEnd: (position: { x: number; y: number }) => void;
 }) {
@@ -162,6 +167,7 @@ function SuggestionBubble({
   } | null>(null);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
   const { suggestion, position } = item;
+  const { connectionId } = suggestion;
 
   useEffect(() => {
     setConfirmDismiss(false);
@@ -242,7 +248,10 @@ function SuggestionBubble({
       <div className="suggestion-body">
         <button className="suggestion-quote" onClick={onFocus}>“{suggestion.quote}”</button>
         <p>{suggestion.explanation}</p>
-        <span className="suggestion-reviewer">{suggestion.reviewer}</span>
+        {connectionId && onManageAccess
+          ? <button type="button" className="suggestion-reviewer" aria-label={`Manage draft access for ${suggestion.reviewer}`}
+              title="Manage draft access" onClick={() => onManageAccess(connectionId)}>{suggestion.reviewer}</button>
+          : <span className="suggestion-reviewer">{suggestion.reviewer}</span>}
         {suggestion.sourceUrl && <a className="suggestion-source" href={suggestion.sourceUrl} target="_blank" rel="noreferrer">Source</a>}
       </div>
       {suggestion.replacement !== null && (

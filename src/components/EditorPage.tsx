@@ -66,7 +66,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const [remoteConflict, setRemoteConflict] = useState(false);
   const [suggestions, setSuggestions] = useState<AssistantSuggestion[]>([]);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState<{ connectionId: string | null } | null>(null);
   const [reviewSaveError, setReviewSaveError] = useState<string | null>(null);
   const [preferredAssistant, setPreferredAssistant] = useState(() => {
     const stored = localStorage.getItem("humanpenned-review-assistant");
@@ -392,17 +392,31 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
     }
   }
 
-  function openReview() {
-    setReviewOpen(true);
+  function prepareReview() {
     setReviewSaveError(null);
     void drainSaves().catch((error: unknown) => {
       setReviewSaveError(error instanceof Error ? error.message : "The draft could not be saved.");
     });
   }
 
+  function openReview(connectionId: string | null = null) {
+    setReviewOpen({ connectionId });
+    prepareReview();
+  }
+
   function rememberAssistant(id: DirectAssistant) {
     localStorage.setItem("humanpenned-review-assistant", id);
     setPreferredAssistant(directAssistants.find((assistant) => assistant.id === id) ?? null);
+  }
+
+  async function copyGrokReviewRequest() {
+    try {
+      await navigator.clipboard.writeText(reviewPrompt);
+      showToast("Review request copied. Paste it if Grok Bot opens without the prompt.");
+    } catch {
+      openReview();
+      showToast("Couldn’t copy the prompt. Try Copy review request.");
+    }
   }
 
   async function loadLatestVersion() {
@@ -503,7 +517,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   }
   if (!draft || !document) return <main className="load-state">Opening the page…</main>;
   const editable = draft.accessRole !== "viewer";
-  const reviewPrompt = reviewRequest(window.location.origin, id);
+  const reviewPrompt = reviewRequest(window.location.origin, id, draft.title);
   const savedForReview = saveState === "saved" && !pendingEvents.current.length && !savePromise.current;
 
   return (
@@ -591,10 +605,11 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
 
       <FloatingMenu>
         {editable && !draft.archivedAt && <>
-          {preferredAssistant && savedForReview && <a href={reviewLaunchUrl(preferredAssistant.id, reviewPrompt)}>
-            <MessageSquareText size={16} /> Review with {preferredAssistant.name}
+          {preferredAssistant && savedForReview && <a href={reviewLaunchUrl(preferredAssistant.id, reviewPrompt)}
+            onClick={preferredAssistant.id === "grok-bot" ? () => void copyGrokReviewRequest() : undefined}>
+            <MessageSquareText size={16} /> {preferredAssistant.id === "grok-bot" ? "Copy and open Grok Bot" : `Review with ${preferredAssistant.name}`}
           </a>}
-          <button onClick={openReview}><MessageSquareText size={16} /> {preferredAssistant ? "Review options…" : "Review with…"}</button>
+          <button onClick={() => openReview()}><MessageSquareText size={16} /> {preferredAssistant ? "Review & access…" : "Review with…"}</button>
         </>}
         <button onClick={() => void leave()}><ArrowLeft size={16} /> All documents</button>
         {draft.kind === "thread" && <button onClick={() => void copyThread()}><Clipboard size={16} /> Copy finished thread</button>}
@@ -608,8 +623,9 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       </FloatingMenu>
 
       {reviewOpen && <ReviewDialog documentId={id} prompt={reviewPrompt} ready={savedForReview}
-        saveError={reviewSaveError ?? (saveState === "error" ? saveError : null)} onRetry={openReview}
-        onChoose={rememberAssistant} onClose={() => setReviewOpen(false)} />}
+        focusedConnectionId={reviewOpen.connectionId}
+        saveError={reviewSaveError ?? (saveState === "error" ? saveError : null)} onRetry={prepareReview}
+        onChoose={rememberAssistant} onClose={() => setReviewOpen(null)} />}
 
       {editable && (
         <SuggestionLayer
@@ -621,6 +637,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
             return view ? [{ id: null, view }] : [];
           }}
           geometryVersion={geometryVersion}
+          onManageAccess={draft.archivedAt ? undefined : openReview}
           onAccept={(suggestion, surfaceId, from, to) => void acceptSuggestion(suggestion, surfaceId, from, to)}
           onDismiss={(suggestion) => patchSuggestion(
             suggestion,

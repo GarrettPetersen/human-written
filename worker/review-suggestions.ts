@@ -16,6 +16,7 @@ type SuggestionRow = {
   explanation: string;
   replacement: string | null;
   reviewer: string;
+  connection_id: string | null;
   source_url: string | null;
   status: AssistantSuggestion["status"];
   position_x: number | null;
@@ -28,7 +29,7 @@ type SuggestionRow = {
 export async function listSuggestions(env: AppEnv, userId: string, documentId: string) {
   await requireReviewer(env, userId, documentId);
   const { results } = await env.DB.prepare(`SELECT id, category, quote, occurrence, from_offset, to_offset,
-    block_id, context_before, context_after, explanation, replacement, reviewer, source_url, status,
+    block_id, context_before, context_after, explanation, replacement, reviewer, connection_id, source_url, status,
     position_x, position_y, collapsed, created_at, updated_at
     FROM review_suggestions WHERE document_id = ? AND user_id = ? AND status = 'open'
     ORDER BY created_at ASC, id ASC`).bind(documentId, userId).all<SuggestionRow>();
@@ -37,7 +38,8 @@ export async function listSuggestions(env: AppEnv, userId: string, documentId: s
     from: row.from_offset, to: row.to_offset, blockId: row.block_id,
     anchor: row.context_before === null || row.context_after === null
       ? null : { before: row.context_before, after: row.context_after },
-    explanation: row.explanation, replacement: row.replacement, reviewer: row.reviewer, sourceUrl: row.source_url,
+    explanation: row.explanation, replacement: row.replacement, reviewer: row.reviewer, connectionId: row.connection_id,
+    sourceUrl: row.source_url,
     status: row.status, position: row.position_x === null || row.position_y === null
       ? null : { x: row.position_x, y: row.position_y },
     collapsed: row.collapsed === 1, createdAt: row.created_at, updatedAt: row.updated_at,

@@ -1056,6 +1056,9 @@ ul.cm-tooltip-lint .cm-spelling-secondary { border-color: transparent !important
 .suggestion-quote { max-width: 100%; display: block; overflow: hidden; margin: 0 0 6px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: .66rem; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .suggestion-body p { margin: 0; cursor: text; font-size: .76rem; line-height: 1.38; user-select: text; }
 .suggestion-reviewer, .suggestion-source { display: inline-block; margin-top: 6px; color: var(--muted); font-size: .65rem; }
+.suggestion-reviewer { max-width: 100%; overflow-wrap: anywhere; }
+button.suggestion-reviewer { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; }
+button.suggestion-reviewer:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
 .suggestion-source { margin-left: 8px; }
 .suggestion-bubble > footer { min-height: 36px; display: grid; grid-template-columns: minmax(0, 1fr) 31px 31px; align-items: center; padding: 4px 5px 4px 11px; border-top: 1px solid color-mix(in srgb, var(--suggestion-color) 25%, transparent); }
 .suggestion-bubble > footer span { overflow: hidden; color: var(--ink); cursor: text; font-size: .72rem; text-overflow: ellipsis; user-select: text; white-space: nowrap; }
@@ -1155,9 +1158,12 @@ ul.cm-tooltip-lint .cm-spelling-secondary { border-color: transparent !important
 .review-handoff .button { min-height: 40px; text-decoration: none; }
 .review-handoff a.button { color: var(--ink); }
 .review-access { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+.review-access h3 { margin: 0 0 .4rem; font-size: .93rem; }
 .review-access summary { cursor: pointer; }
 .review-server-address, .review-connection { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin: .6rem 0; }
-.review-server-address code, .review-connection span { overflow-wrap: anywhere; }
+.review-server-address code, .review-connection :is(span, small) { overflow-wrap: anywhere; }
+.review-connection small { display: block; color: var(--muted); font-size: .72rem; }
+.review-connection:focus { outline: 1px solid var(--line); outline-offset: 4px; }
 .sharing-modal__body { padding: 24px 22px 28px; }
 .spelling-settings { width: min(480px, 100%); }
 .spelling-settings__body { padding: 24px 22px 28px; }

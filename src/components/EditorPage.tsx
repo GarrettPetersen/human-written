@@ -516,6 +516,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const editable = draft.accessRole !== "viewer";
   const reviewPrompt = reviewRequest(window.location.origin, id, draft.title);
   const handoffPrompt = handoff.code ? reviewRequest(window.location.origin, id, draft.title, handoff.code) : null;
+  const chatgptPrompt = handoff.code ? reviewRequest(window.location.origin, id, draft.title, handoff.code, "chatgpt-web") : null;
 
   return (
     <main className={`editor-page ${showPaste ? "show-paste" : "hide-paste"}`}>
@@ -620,7 +621,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       </FloatingMenu>
 
       {reviewOpen && <ReviewDialog documentId={id} prompt={reviewPrompt} mobile={mobileReview} ready={savedForReview}
-        handoffPrompt={handoffPrompt} handoffError={handoff.error} onRenewHandoff={handoff.renew}
+        handoffPrompt={handoffPrompt} chatgptPrompt={chatgptPrompt} handoffError={handoff.error} onRenewHandoff={handoff.renew}
         focusedConnectionId={reviewOpen.connectionId}
         saveError={reviewSaveError ?? (saveState === "error" ? saveError : null)} onRetry={prepareReview}
         onChoose={rememberAssistant} onClose={() => setReviewOpen(null)} />}

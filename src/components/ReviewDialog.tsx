@@ -11,6 +11,7 @@ type Props = {
   documentId: string;
   prompt: string;
   handoffPrompt: string | null;
+  chatgptPrompt: string | null;
   handoffError?: string;
   onRenewHandoff: () => void;
   mobile: boolean;
@@ -22,7 +23,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function ReviewDialog({ documentId, prompt, handoffPrompt, handoffError, onRenewHandoff, mobile, ready, saveError, focusedConnectionId, onRetry, onChoose, onClose }: Props) {
+export function ReviewDialog({ documentId, prompt, handoffPrompt, chatgptPrompt, handoffError, onRenewHandoff, mobile, ready, saveError, focusedConnectionId, onRetry, onChoose, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const focusedConnection = useRef<HTMLDivElement>(null);
   const didFocusConnection = useRef(false);
@@ -137,24 +138,34 @@ export function ReviewDialog({ documentId, prompt, handoffPrompt, handoffError, 
           {handoffError && <button className="button" onClick={onRenewHandoff}>Try again</button>}
         </p>}
         {ready && <div className="review-handoff">
-          {reviewLaunchers(mobile).map((assistant) => (
-            <a key={assistant.id} className="button" href={handoffPrompt ? reviewLaunchUrl(assistant.id, handoffPrompt) : undefined}
-              aria-disabled={handoffPrompt ? undefined : true}
+          {reviewLaunchers(mobile).map((assistant) => {
+            const isChatgpt = assistant.id === "chatgpt-web";
+            const launchPrompt = isChatgpt ? chatgptPrompt : handoffPrompt;
+            return <a key={assistant.id} className="button" href={launchPrompt ? reviewLaunchUrl(assistant.id, launchPrompt) : undefined}
+              aria-disabled={launchPrompt ? undefined : true}
               target={assistant.web && !mobile ? "_blank" : undefined} rel={assistant.web ? "noreferrer" : undefined}
-              onClick={handoffPrompt ? () => {
+              onClick={launchPrompt ? () => {
                 if (!assistant.web) onChoose(assistant.id);
                 window.setTimeout(onRenewHandoff, 0);
               } : undefined}>
               <AssistantLogo brand={assistant.brand} />
-              <span>{assistant.name}{assistant.id === "grok-bot" && <small className="review-handoff__detail">Primary Bot’s chat</small>}</span>
+              <span>{assistant.name}
+                {assistant.id === "grok-bot" && <small className="review-handoff__detail">Primary Bot’s chat</small>}
+                {isChatgpt && <small className="review-handoff__detail">Select @Human Penned in chat</small>}
+              </span>
               <ArrowUpRight className="review-handoff__arrow" size={15} aria-hidden="true" />
-            </a>
-          ))}
+            </a>;
+          })}
           <button className="button" disabled={working || !handoffPrompt} onClick={() => void copy("request")}>
             <span className="review-handoff__copy" aria-hidden="true">{copied === "request" ? <Check size={17} /> : <Clipboard size={17} />}</span>
             <span>Copy review request</span>
           </button>
         </div>}
+        <details className="review-access">
+          <summary>Set up Human Penned in ChatGPT</summary>
+          <p className="sharing-note">In <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">ChatGPT Plugins</a>, create and install a custom MCP server called Human Penned with the address below. Choose <strong>No authentication</strong>. In the review chat, select the plugin from the <code>@</code> picker, then send the request.</p>
+          <div className="review-server-address"><code>{chatgptEndpoint}</code><button className="button" onClick={() => void copy("chatgpt-url")}>{copied === "chatgpt-url" ? "Copied" : "Copy ChatGPT address"}</button></div>
+        </details>
         {(accessNotice || copied === "request") && <p className="sharing-note" role="status">
           {accessNotice}{accessNotice && copied === "request" ? " " : ""}
           {copied === "request" && "Review request copied. Paste it into your assistant chat."}
@@ -188,8 +199,6 @@ export function ReviewDialog({ documentId, prompt, handoffPrompt, handoffError, 
         </section>
         <details className="review-access">
           <summary>Manual connector setup</summary>
-          <p className="sharing-note">In ChatGPT Web, add a custom MCP server called Human Penned using this address and choose <strong>No authentication</strong>. Select it with <code>@</code> in your chat. The review code grants access to the draft.</p>
-          <div className="review-server-address"><code>{chatgptEndpoint}</code><button className="button" onClick={() => void copy("chatgpt-url")}>{copied === "chatgpt-url" ? "Copied" : "Copy ChatGPT address"}</button></div>
           <p className="sharing-note">For OAuth connectors, use the address below. In Muse Code, add it as a remote MCP server and sign in with <code>muse mcp login</code>.</p>
           <div className="review-server-address"><code>{endpoint}</code><button className="button" onClick={() => void copy("url")}>{copied === "url" ? "Copied" : "Copy server address"}</button></div>
         </details>

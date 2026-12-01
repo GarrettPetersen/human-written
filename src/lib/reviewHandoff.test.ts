@@ -48,7 +48,7 @@ describe("external review handoff", () => {
     ["claude-web", "https://claude.ai/new", "q"],
   ] as const)("preserves the full request for %s", (assistant, destination, parameter) => {
     const title = "Fan Ye & the Later Han + 漢 #1";
-    const request = reviewRequest(origin, id, title, "a".repeat(43));
+    const request = reviewRequest(origin, id, title, "a".repeat(43), assistant);
     const url = new URL(reviewLaunchUrl(assistant, request));
     expect(url.origin + url.pathname).toBe(destination);
     expect(Array.from(url.searchParams.entries())).toEqual([[parameter, request]]);
@@ -76,5 +76,14 @@ describe("external review handoff", () => {
     expect(prompt).toContain("If you still lack MCP access, report the blocker and stop.");
     expect(prompt).toContain("If available, call redeem_review_code and pass its access_token to the review tools.");
     expect(prompt.indexOf("Otherwise try connected MCP")).toBeLessThan(prompt.indexOf("POST the code"));
+  });
+
+  it("asks ChatGPT to attach Human Penned instead of trying terminal redemption", () => {
+    const prompt = reviewRequest(origin, id, "Review draft", "a".repeat(43), "chatgpt-web");
+    expect(prompt).toContain("Call redeem_review_code and pass its access_token to the review tools.");
+    expect(prompt).toContain("ask me to pick @Human Penned in the composer");
+    expect(prompt).not.toContain("/api/review/redeem");
+    expect(prompt).toContain("Do not open the draft in a browser.");
+    expect(prompt).toContain("If you still lack MCP access, report the blocker and stop.");
   });
 });

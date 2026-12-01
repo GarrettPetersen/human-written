@@ -152,18 +152,12 @@ textarea:focus-visible,
   justify-content: space-between;
 }
 
-.landing__note {
-  color: var(--muted);
-  font-size: .82rem;
-}
-
 .landing__hero {
   width: min(960px, 100%);
   margin: auto 0;
   padding: clamp(76px, 11vh, 142px) 0 clamp(64px, 9vh, 110px);
 }
 
-.landing__eyebrow,
 .utility-label {
   color: var(--muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -174,7 +168,7 @@ textarea:focus-visible,
 
 .landing h1 {
   max-width: 920px;
-  margin: 18px 0 24px;
+  margin: 0 0 24px;
   color: var(--ink);
   font-size: clamp(4.25rem, 10vw, 9.8rem);
   font-weight: 400;
@@ -225,22 +219,18 @@ textarea:focus-visible,
 
 .landing__principles {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-top: 1px solid var(--line);
 }
 
 .landing__principles article { padding: 24px clamp(16px, 2vw, 32px) 28px 0; }
 .landing__principles article + article { padding-left: clamp(16px, 2vw, 32px); border-left: 1px solid var(--line); }
-.landing__principles span { color: var(--faint); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .7rem; }
-.landing__principles h2 { margin: 20px 0 8px; font-size: 1rem; }
-.landing__principles h2 small { display: block; margin-top: 6px; color: var(--faint); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .58rem; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; }
+.landing__principles h2 { margin: 0 0 8px; font-size: 1rem; }
 .landing__principles p { max-width: 350px; margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.5; }
 
 .landing__footer {
-  display: flex;
-  justify-content: space-between;
   padding-top: 18px;
-  color: var(--faint);
+  color: var(--muted);
   font-size: .75rem;
 }
 .landing__footer a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
@@ -1309,12 +1299,11 @@ html:has(.shared-page), body:has(.shared-page) { background: var(--paper); }
 
 @media (max-width: 700px) {
   .landing { padding: 22px 20px; }
-  .landing__note { display: none; }
-  .landing h1 { font-size: clamp(4rem, 21vw, 7rem); }
+  .landing__hero { padding: clamp(56px, 13vw, 88px) 0 48px; }
+  .landing h1 { font-size: clamp(3.4rem, 15vw, 6.25rem); }
   .landing__principles { grid-template-columns: 1fr; }
   .landing__principles article { padding: 24px 0; }
   .landing__principles article + article { padding-left: 0; border-top: 1px solid var(--line); border-left: 0; }
-  .landing__footer { flex-direction: column; gap: 5px; }
   .library { width: calc(100% - 36px); padding-top: 22px; }
   .library__account > span { display: none; }
   .library-dashboard span { display: none; }

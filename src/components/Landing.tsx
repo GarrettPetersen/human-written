@@ -14,17 +14,11 @@ export function Landing({ authConfigured, redirectUri, error }: Props) {
         <a className="brand-link" href="/" aria-label="Human Penned home">
           <BrandWordmark />
         </a>
-        <span className="landing__note">Writing assistance without writing replacement</span>
       </header>
 
       <section className="landing__hero">
-        <div className="landing__eyebrow">Write confidently in your own human voice</div>
         <h1>The final wording is always yours</h1>
-        <p className="landing__lede">
-          Human Penned is a platform for writers who want AI help without turning their writing
-          into AI slop. Connect your own assistant for editing and fact-checking while keeping the
-          final wording and voice distinctly yours.
-        </p>
+        <p className="landing__lede">A quiet Markdown editor.</p>
         {error && <p className="notice notice--error">{error}</p>}
         {authConfigured ? (
           <a className="google-button" href="/api/auth/google/start">
@@ -44,25 +38,17 @@ export function Landing({ authConfigured, redirectUri, error }: Props) {
 
       <section className="landing__principles" aria-label="What Human Penned does">
         <article>
-          <span>01</span>
-          <h2>Clean writing interface</h2>
-          <p>Human Penned is designed for a clean, ultra-minimalist writing experience. Let your words breathe without UI clutter.</p>
+          <h2>Writing evidence</h2>
+          <p>See what you typed or pasted and export a record of your writing process.</p>
         </article>
         <article>
-          <span>02</span>
-          <h2>Saved evidence of typed vs pasted text</h2>
-          <p>Human Penned records when you type yourself and when you cut and paste from an external source. It can export an evidence package if you need it for school or work.</p>
-        </article>
-        <article>
-          <span>03</span>
           <h2>Review with your assistant</h2>
-          <p>Connect an assistant for inline feedback and small corrections you can accept with one click. You choose which drafts it can review.</p>
+          <p>Bring your own assistant for inline feedback and small edits you approve.</p>
         </article>
       </section>
 
       <footer className="landing__footer">
         <a href="/verify">Verify an evidence package</a>
-        <span>Preserve your unique human voice.</span>
       </footer>
     </main>
   );

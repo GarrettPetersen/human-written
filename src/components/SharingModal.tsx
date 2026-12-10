@@ -1,7 +1,7 @@
 import { Check, Copy, Link2, Share2, Trash2, X } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
-import { processViewUrl, versionedShareUrl } from "../lib/shareLinks";
+import { processViewUrl } from "../lib/shareLinks";
 import type { CollaboratorRole, DocumentKind, SharingSettings } from "../types";
 import { BrandWordmark } from "./Brand";
 
@@ -9,12 +9,11 @@ type Props = {
   documentId: string;
   title: string;
   kind: DocumentKind;
-  revision: number;
   ownerName: string;
   onClose: () => void;
 };
 
-export function SharingModal({ documentId, title, kind, revision, ownerName, onClose }: Props) {
+export function SharingModal({ documentId, title, kind, ownerName, onClose }: Props) {
   const [settings, setSettings] = useState<SharingSettings | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CollaboratorRole>("editor");
@@ -72,7 +71,7 @@ export function SharingModal({ documentId, title, kind, revision, ownerName, onC
 
   async function copyLink(view: "reading" | "process") {
     if (!settings?.linkUrl) return;
-    const readingUrl = versionedShareUrl(settings.linkUrl, revision);
+    const readingUrl = settings.linkUrl;
     const url = view === "process" ? processViewUrl(readingUrl) : readingUrl;
     await navigator.clipboard.writeText(url);
     setCopied(view);
@@ -85,7 +84,7 @@ export function SharingModal({ documentId, title, kind, revision, ownerName, onC
       await navigator.share({
         title: title.trim() || "Untitled",
         text: `${kind === "thread" ? "An 𝕏 thread" : "A document"} by ${ownerName}, shared from Human Penned.`,
-        url: versionedShareUrl(settings.linkUrl, revision),
+        url: settings.linkUrl,
       });
     } catch (caught) {
       if (caught instanceof DOMException && caught.name === "AbortError") return;
@@ -113,7 +112,7 @@ export function SharingModal({ documentId, title, kind, revision, ownerName, onC
           {error && <p className="notice notice--error" role="alert">{error}</p>}
 
           <div className="sharing-link">
-            <div><Link2 size={17} /><span><strong>Anyone with the link</strong><small>Can view. Editing always requires sign-in.</small></span></div>
+            <div><Link2 size={17} /><span><strong>Anyone with the link</strong><small>Can view the latest saved draft.</small></span></div>
             <button className={`sharing-switch ${settings?.linkEnabled ? "is-on" : ""}`} onClick={() => void toggleLink()} disabled={!settings || working} aria-pressed={settings?.linkEnabled ?? false} aria-label="Toggle link sharing"><i /></button>
           </div>
           {settings?.linkUrl && (
@@ -141,7 +140,7 @@ export function SharingModal({ documentId, title, kind, revision, ownerName, onC
                 </footer>
               </article>
               <div className="sharing-process-link">
-                <span><strong>Need to show the writing process?</strong><small>This version includes typed, pasted, spellchecked, and AI-assisted provenance.</small></span>
+                <span><strong>Need to show the writing process?</strong><small>This view includes typed, pasted, spellchecked, and AI-assisted provenance.</small></span>
                 <button onClick={() => void copyLink("process")}>
                   {copied === "process" ? <Check size={15} /> : <Copy size={15} />}
                   {copied === "process" ? "Copied" : "Copy process link"}

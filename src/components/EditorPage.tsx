@@ -10,9 +10,11 @@ import {
   MessageSquareText,
   Moon,
   RotateCcw,
+  Search,
   Share2,
   Sun,
 } from "lucide-react";
+import { openSearchPanel } from "@codemirror/search";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -86,6 +88,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const latestRemoteRevision = useRef(0);
   const writingSurface = useRef<WritingSurfaceHandle>(null);
   const threadEditor = useRef<ThreadEditorHandle>(null);
+  const lastWritingSurface = useRef<Element | null>(null);
   const feedbackVersion = useRef(0);
   const feedbackEdits = useRef(new Map<string, Partial<AssistantSuggestion>>());
   const canReview = !!draft && draft.accessRole !== "viewer";
@@ -518,8 +521,29 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const handoffPrompt = handoff.code ? reviewRequest(window.location.origin, id, draft.title, handoff.code) : null;
   const chatgptPrompt = handoff.code ? reviewRequest(window.location.origin, id, draft.title, handoff.code, "chatgpt-web") : null;
 
+  function editorSurfaces() {
+    if (draft?.kind === "thread") return threadEditor.current?.surfaces() ?? [];
+    const view = writingSurface.current?.view();
+    return view ? [{ id: null, view }] : [];
+  }
+
+  function openFind() {
+    const surfaces = editorSurfaces();
+    const target = surfaces.find(({ view }) => view.dom === lastWritingSurface.current) ?? surfaces[0];
+    return target ? openSearchPanel(target.view) : false;
+  }
+
   return (
-    <main className={`editor-page ${showPaste ? "show-paste" : "hide-paste"}`}>
+    <main className={`editor-page ${showPaste ? "show-paste" : "hide-paste"}`}
+      onFocusCapture={(event) => {
+        const surface = event.target.closest(".cm-editor");
+        if (surface) lastWritingSurface.current = surface;
+      }}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || event.shiftKey || event.altKey || !(event.metaKey || event.ctrlKey) ||
+          event.key.toLowerCase() !== "f" || !(event.target instanceof Element) || event.target.closest('dialog, [role="dialog"]')) return;
+        if (openFind()) event.preventDefault();
+      }}>
       <header className="editor-chrome">
         <button className="editor-chrome__back" onClick={() => void leave()}><ArrowLeft size={16} /> Documents</button>
         <div className={`save-indicator save-indicator--${saveState}`} title={saveError ?? undefined}>
@@ -610,6 +634,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
           <button onClick={() => openReview()}><MessageSquareText size={16} /> {preferredAssistant ? "Review & access…" : "Review with…"}</button>
         </>}
         <button onClick={() => void leave()}><ArrowLeft size={16} /> All documents</button>
+        {(editable || draft.kind === "thread") && <button onClick={openFind}><Search size={16} /> {draft.kind === "thread" ? "Find in post" : "Find in document"}</button>}
         {draft.kind === "thread" && <button onClick={() => void copyThread()}><Clipboard size={16} /> Copy finished thread</button>}
         <button onClick={() => void openHistory()} disabled={historyLoading}><Clock3 size={16} /> {historyLoading ? "Loading history…" : "Writing history"}</button>
         <button onClick={() => setShowPaste((value) => !value)}><FileText size={16} /> {showPaste ? "Hide provenance marks" : "Show provenance marks"}</button>
@@ -630,11 +655,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
         <SuggestionLayer
           content={draft.content}
           suggestions={suggestions}
-          editorSurfaces={() => {
-            if (draft.kind === "thread") return threadEditor.current?.surfaces() ?? [];
-            const view = writingSurface.current?.view();
-            return view ? [{ id: null, view }] : [];
-          }}
+          editorSurfaces={editorSurfaces}
           geometryVersion={geometryVersion}
           onManageAccess={draft.archivedAt ? undefined : openReview}
           onAccept={(suggestion, surfaceId, from, to) => void acceptSuggestion(suggestion, surfaceId, from, to)}
@@ -666,7 +687,6 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
           documentId={id}
           title={draft.title}
           kind={draft.kind}
-          revision={draft.revision}
           ownerName={draft.owner.name}
           onClose={() => setSharing(false)}
         />

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isProcessView, processViewUrl, versionedShareUrl } from "./shareLinks";
+import { isProcessView, processViewUrl } from "./shareLinks";
 
 describe("shared process links", () => {
-  it("versions copied links so social crawlers revisit changed documents", () => {
-    expect(versionedShareUrl("https://humanpenned.com/shared/token", 290))
-      .toBe("https://humanpenned.com/shared/token?v=290");
+  it("uses only the provenance flag on a stable document link", () => {
+    expect(processViewUrl("https://humanpenned.com/shared/token"))
+      .toBe("https://humanpenned.com/shared/token?provenance=1");
   });
 
   it("adds the provenance flag without losing an existing query", () => {

@@ -16,6 +16,7 @@ import {
   type InternalTransfer,
 } from "./provenance";
 import { liveMarkdown } from "./liveMarkdown";
+import { findPanel } from "./findPanel";
 import { markdownListIndentKeymap } from "./markdownListIndent";
 import { selectedSpellingLocale } from "../spelling/client";
 import { spellingExtension } from "../spelling/extension";
@@ -115,11 +116,13 @@ export const WritingSurface = forwardRef<WritingSurfaceHandle, Props>(function W
     if (!host.current) return;
     const extensions = [
       basicSetup,
+      findPanel,
       initialPasteRanges(initialRef.current.ranges),
       variant === "page" ? [markdown({ extensions: GFM }), liveMarkdown()] : [],
       variant === "page" && !readOnly ? keymap.of(markdownListIndentKeymap) : [],
       readOnly ? [] : spellingExtension(),
       EditorView.lineWrapping,
+      EditorState.readOnly.of(readOnly),
       EditorView.editable.of(!readOnly),
       EditorView.contentAttributes.of({
         "aria-label": variant === "page" ? "Markdown document" : "𝕏 post",

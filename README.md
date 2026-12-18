@@ -36,11 +36,11 @@ If either value is absent, the auth endpoint returns a configuration error and t
 npm run check
 npm test
 npm run test:review
-npm run db:migrate:remote
-npm run deploy
 ```
 
-The production Worker, D1 database, static assets, and custom domain are configured in `wrangler.jsonc`.
+Pushes to `main` run [Deploy Human Penned](.github/workflows/deploy.yml). GitHub Actions runs the checks and deploys the built Worker to Cloudflare. The `production` environment allows deployments from `main` and supplies `CLOUDFLARE_API_TOKEN` as a secret and `CLOUDFLARE_ACCOUNT_ID` as a variable. Worker runtime secrets are managed in Cloudflare.
+
+The production Worker, D1 database, static assets, and custom domain are configured in `wrangler.jsonc`. For a release that needs new D1 migrations, apply them with `npm run db:migrate:remote` before pushing the dependent code. `npm run deploy` is available for a manual deployment.
 
 ## Share cards
 
@@ -62,11 +62,11 @@ The verifier reports the final text as typed, externally pasted inside quotation
 
 ## Review with your own assistant
 
-In the feather menu, choose **Review with…**. The assistant links pass the review request to the selected app. On phones and tablets, **ChatGPT** and **Claude** use app links that can open the installed app or continue in the browser. **Grok Bot** opens your primary Bot’s existing chat and prefills an empty message box. For a separate Grok Bot conversation, use **Copy review request** and paste it into the new Bot’s chat. You can also paste the request into Muse Code.
+In the feather menu, choose **Review with…**. The assistant links pass the review request to the selected app. On phones and tablets, **ChatGPT** and **Claude** use app links that can open the installed app or continue in the browser. **Grok Bot** opens your primary Bot’s existing chat and prefills an empty message box. For a separate Grok Bot conversation, use **Other assistants → Copy one-time request** and paste it into the new Bot’s chat.
 
-The request includes a one-use review code and a private document link. Assistants with HTTP or terminal tools can redeem the code and use MCP directly. They can read the saved draft and post feedback on follow-ups until you choose **Disable access**. Assistants that require a configured connector can use **Manual connector setup** in the feather menu.
+ChatGPT and Claude use the OAuth connector at `https://humanpenned.com/mcp`. Use **Set up ChatGPT or Claude** in the feather menu and choose a draft when prompted. Review requests for those apps and the **Copy review request** button contain a private document link. The connector handles credentials separately. Enable Human Penned in the chat if the assistant cannot find its tools.
 
-In ChatGPT Web, add `https://humanpenned.com/mcp/review` as a custom MCP server named Human Penned and choose **No authentication**. Select the plugin with `@` in the chat. It uses the review code from the prompt to grant draft access.
+The direct Grok Bot and Codex requests also include a one-use code. Assistants with HTTP or terminal tools can redeem the code and use MCP directly. Either type of connection can review a permitted draft on follow-ups until you choose **Disable access**. Muse Code can use the OAuth server address from the same menu.
 
 The assistant can read and search the saved draft, review changes since its last pass, and leave inline comments or small proposed corrections. Select an assistant’s name on an inline comment to see its access settings for the draft. Only the writer can accept a correction. The save records its AI-assisted provenance and updates the suggestion together. See [the review tool contract](docs/assistant-boundary.md).
 

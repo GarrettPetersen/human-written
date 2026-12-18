@@ -81,7 +81,7 @@ describe("external review handoff", () => {
     expect(prompt).toContain("Use Human Penned MCP to read and review. Do not open the draft in a browser.");
     expect(prompt).toContain("If you still lack MCP access, report the blocker and stop.");
     expect(prompt).toContain("Reuse the private access_token on follow-ups.");
-    expect(prompt).toContain("save it in a 0600 file outside the project");
+    expect(prompt).toContain("check ~/.human-penned/reviews/<SHA-256(code)> first; save it there (0600) before exiting");
     expect(prompt.indexOf("Use connected MCP first")).toBeLessThan(prompt.indexOf("redeem this code once"));
   });
 

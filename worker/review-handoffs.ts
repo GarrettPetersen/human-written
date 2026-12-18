@@ -1,3 +1,4 @@
+import { terminalReviewCredentialPath } from "../src/lib/reviewHandoff";
 import { randomToken, sha256 } from "./crypto";
 import { HttpError, json, methodNotAllowed, readJson } from "./http";
 import { activeReviewDocument, reviewableDocument, requireReviewOrigin, type ReviewIdentity } from "./review-access";
@@ -6,7 +7,7 @@ import type { AppEnv } from "./types";
 const codeLifetime = 15 * 60 * 1000;
 const tokenPrefix = "hp_review_";
 const secretPattern = /^[A-Za-z0-9_-]{43}$/u;
-const credentialUsage = "Keep this access_token private and reuse it for this draft on follow-ups until the writer revokes access. If using a terminal, save it before the command exits in an owner-only file outside the project keyed by the review code's SHA-256.";
+const credentialUsage = `Keep this access_token private and reuse it for this draft on follow-ups until the writer revokes access. If using a shell, save it at ${terminalReviewCredentialPath} with owner-only permissions before the command exits.`;
 
 export async function issueReviewHandoff(request: Request, env: AppEnv, userId: string, documentId: string) {
   if (request.method !== "POST") return methodNotAllowed(["POST"]);
@@ -54,7 +55,7 @@ export async function redeemReviewCode(env: AppEnv, code: unknown, origin: strin
       FROM review_handoffs h LEFT JOIN review_grants g ON g.connection_id = h.connection_id AND g.document_id = h.document_id
       WHERE h.code_hash = ? AND h.connection_id IS NOT NULL`).bind(codeHash).first<{ allowed: number }>();
     if (redeemed?.allowed) {
-      throw new HttpError(409, "This review code was already redeemed. Reuse the original access_token from your private storage or prior tool result. Ask for a new review request only if you no longer have that token.");
+      throw new HttpError(409, `This review code was already redeemed. Reuse the original access_token from ${terminalReviewCredentialPath} or the prior tool result. Ask for a new review request only if you no longer have that token.`);
     }
     if (redeemed) throw new HttpError(403, "The writer disabled this review connection.");
     throw new HttpError(403, "This review code is invalid, expired, or has lost draft access. Open a new review request in Human Penned.");

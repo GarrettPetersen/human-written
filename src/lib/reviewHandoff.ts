@@ -12,6 +12,7 @@ const webAssistants = [
 export type DirectAssistant = (typeof directAssistants)[number]["id"];
 type WebAssistant = (typeof webAssistants)[number]["id"];
 export type AssistantBrand = (typeof directAssistants | typeof webAssistants)[number]["brand"];
+export const terminalReviewCredentialPath = "~/.human-penned/reviews/<SHA-256(code)>";
 
 type ReviewDevice = Pick<Navigator, "userAgent" | "maxTouchPoints"> & {
   userAgentData?: { mobile?: boolean; platform?: string };
@@ -43,7 +44,7 @@ export function reviewRequest(origin: string, documentId: string, documentTitle:
   const server = new URL("/mcp", origin);
   const title = documentTitle.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]+/gu, " ").trim() || "Untitled";
   const access = code
-    ? `Reuse the private access_token on follow-ups. Use connected MCP first. Otherwise redeem this code once: ${code}. Call redeem_review_code or POST {"code":"…"} to ${new URL("/api/review/redeem", origin).href}; use the token as Bearer on ${server.href}. In a shell, save it in a 0600 file outside the project keyed by SHA-256(code) before exiting.`
+    ? `Reuse the private access_token on follow-ups. Shell: check ${terminalReviewCredentialPath} first; save it there (0600) before exiting. Use connected MCP first. Otherwise redeem this code once: ${code}. Call redeem_review_code or POST {"code":"…"} to ${new URL("/api/review/redeem", origin).href}; use its token as Bearer on ${server.href}.`
     : `Use the connected Human Penned integration at ${server.href}. If the tools are missing, ask me to enable Human Penned in this chat. If draft access is denied, ask me to allow this draft in Human Penned.`;
   return `${title}\n\nReview my latest changes: ${draft.href}\n` +
     "If this is a new chat, use the draft title as its name.\n" +

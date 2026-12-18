@@ -6,6 +6,7 @@ import { GFM } from "@lezer/markdown";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { PasteRange, ProvenanceEvent } from "../types";
 import { readAiClipboard } from "../lib/aiClipboard";
+import { countWriting, type WritingCounts } from "../lib/writingCounts";
 import {
   aiAssistance,
   eventsFromUpdate,
@@ -42,6 +43,7 @@ type Props = {
   autoFocus?: boolean;
   readOnly?: boolean;
   onChange: (value: string, ranges: PasteRange[], events: ProvenanceEvent[]) => void;
+  onSelectionChange?: (counts: WritingCounts | null) => void;
   onModEnter?: () => void;
   onGeometryChange?: () => void;
 };
@@ -67,17 +69,20 @@ export const WritingSurface = forwardRef<WritingSurfaceHandle, Props>(function W
   autoFocus = false,
   readOnly = false,
   onChange,
+  onSelectionChange,
   onModEnter,
   onGeometryChange,
 }, forwardedRef) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
+  const onSelectionChangeRef = useRef(onSelectionChange);
   const onModEnterRef = useRef(onModEnter);
   const onGeometryChangeRef = useRef(onGeometryChange);
   const initialRef = useRef({ value: initialValue, ranges: initialRanges });
 
   onChangeRef.current = onChange;
+  onSelectionChangeRef.current = onSelectionChange;
   onModEnterRef.current = onModEnter;
   onGeometryChangeRef.current = onGeometryChange;
 
@@ -131,6 +136,9 @@ export const WritingSurface = forwardRef<WritingSurfaceHandle, Props>(function W
         "aria-readonly": readOnly ? "true" : "false",
       }),
       EditorView.domEventHandlers({
+        blur() {
+          onSelectionChangeRef.current?.(null);
+        },
         copy(event, view) {
           return writeInternalClipboard(event, view, documentId, "copy");
         },
@@ -195,6 +203,13 @@ export const WritingSurface = forwardRef<WritingSurfaceHandle, Props>(function W
             readPasteRanges(update.view, blockId),
             eventsFromUpdate(update, blockId),
           );
+        }
+        const reportSelection = onSelectionChangeRef.current;
+        if (reportSelection && update.view.hasFocus && (update.selectionSet || update.docChanged || update.focusChanged)) {
+          const selected = update.state.selection.ranges
+            .filter((range) => !range.empty)
+            .map(({ from, to }) => update.state.sliceDoc(from, to));
+          reportSelection(selected.length ? countWriting(selected) : null);
         }
         if (update.viewportChanged || update.geometryChanged) {
           window.requestAnimationFrame(() => onGeometryChangeRef.current?.());

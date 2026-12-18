@@ -25,6 +25,7 @@ import type { ThreadEditorHandle } from "../editor/ThreadEditor";
 import { rebuildPasteRanges } from "../lib/pasteRanges";
 import { evidenceWriting } from "../lib/evidence";
 import { parseThread, threadAsText } from "../lib/thread";
+import { countWriting, type WritingCounts } from "../lib/writingCounts";
 import { useRevisionStream } from "../lib/useRevisionStream";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery";
 import { onAppUpdateAvailable } from "../lib/useAppFreshness";
@@ -61,6 +62,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [dirtyVersion, setDirtyVersion] = useState(0);
   const [showPaste, setShowPaste] = useState(true);
+  const [selectedCounts, setSelectedCounts] = useState<WritingCounts | null>(null);
   const [history, setHistory] = useState<ProvenanceEvent[] | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -87,6 +89,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const remoteCheck = useRef<Promise<void> | null>(null);
   const latestRemoteRevision = useRef(0);
   const writingSurface = useRef<WritingSurfaceHandle>(null);
+  const documentPreview = useRef<HTMLElement>(null);
   const threadEditor = useRef<ThreadEditorHandle>(null);
   const lastWritingSurface = useRef<Element | null>(null);
   const feedbackVersion = useRef(0);
@@ -122,6 +125,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
     setSaveState("saved");
     setDocument(repaired);
     setDraft(repaired);
+    setSelectedCounts(null);
     draftRef.current = repaired;
     revisionRef.current = repaired.revision;
     setEditorGeneration((generation) => generation + 1);
@@ -501,10 +505,26 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
     );
   }
 
-  const wordCount = useMemo(() => {
-    if (!draft || draft.kind === "thread") return null;
-    return draft.content.trim() ? draft.content.trim().split(/\s+/u).length : 0;
-  }, [draft]);
+  const kind = draft?.kind;
+  const content = draft?.content;
+  const totalCounts = useMemo(() => {
+    if (content === undefined) return null;
+    return countWriting(kind === "thread" ? parseThread(content).map((block) => block.text) : [content]);
+  }, [content, kind]);
+  const counts = selectedCounts ?? totalCounts;
+  const hasDocumentPreview = kind === "document" && draft?.accessRole === "viewer";
+  useEffect(() => {
+    if (!hasDocumentPreview) return;
+    function updatePreviewSelection() {
+      const selection = window.getSelection();
+      const preview = documentPreview.current;
+      const selected = selection && !selection.isCollapsed && preview?.contains(selection.anchorNode) &&
+        preview.contains(selection.focusNode) ? selection.toString() : "";
+      setSelectedCounts(selected ? countWriting([selected]) : null);
+    }
+    window.document.addEventListener("selectionchange", updatePreviewSelection);
+    return () => window.document.removeEventListener("selectionchange", updatePreviewSelection);
+  }, [hasDocumentPreview]);
   const pastedSpanCount = draft?.pastedRanges.filter((range) => range.sourceKind === undefined || range.sourceKind === "external").length ?? 0;
   const aiSpanCount = draft?.pastedRanges.filter((range) => range.sourceKind === "ai").length ?? 0;
   const spellcheckedSpanCount = draft?.pastedRanges.filter((range) => range.sourceKind === "spellcheck").length ?? 0;
@@ -583,10 +603,11 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
               variant="page"
               autoFocus={!draft.content}
               onChange={(content, pastedRanges, events) => updateDraft({ content, pastedRanges }, events)}
+              onSelectionChange={setSelectedCounts}
               onGeometryChange={() => setGeometryVersion((version) => version + 1)}
             />
           ) : (
-            <article className="markdown-preview document-viewer">
+            <article className="markdown-preview document-viewer" ref={documentPreview}>
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft.content}</ReactMarkdown>
             </article>
           )
@@ -601,6 +622,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
               showPaste={showPaste}
               readOnly={!editable}
               onChange={(content, pastedRanges, events) => updateDraft({ content, pastedRanges }, events)}
+              onSelectionChange={setSelectedCounts}
               onNotice={showToast}
               onGeometryChange={() => setGeometryVersion((version) => version + 1)}
             />
@@ -609,7 +631,11 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       </section>
 
       <div className="page-metrics" aria-live="polite">
-        {wordCount !== null && <span>{wordCount.toLocaleString()} {wordCount === 1 ? "word" : "words"}</span>}
+        {counts && <span>
+          {counts.words.toLocaleString()} {counts.words === 1 ? "word" : "words"} ·{" "}
+          {counts.characters.toLocaleString()} {counts.characters === 1 ? "character" : "characters"}
+          {selectedCounts && " selected"}
+        </span>}
         <span>{pastedSpanCount} pasted {pastedSpanCount === 1 ? "span" : "spans"}</span>
         {aiSpanCount > 0 && <span>{aiSpanCount} AI-assisted {aiSpanCount === 1 ? "span" : "spans"}</span>}
         {spellcheckedSpanCount > 0 && <span>{spellcheckedSpanCount} spellchecked {spellcheckedSpanCount === 1 ? "span" : "spans"}</span>}
@@ -680,6 +706,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       {history && <HistoryModal title={draft.title} kind={draft.kind} events={history} onClose={() => setHistory(null)} />}
       {spellingSettings && <SpellingSettings onClose={() => {
         setSpellingSettings(false);
+        setSelectedCounts(null);
         setEditorGeneration((generation) => generation + 1);
       }} />}
       {sharing && (

@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Check, Copy, Plus, Trash2 } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { parseThread } from "../lib/thread";
+import type { WritingCounts } from "../lib/writingCounts";
 import { countXText } from "../lib/xText";
 import type { PasteRange, ProvenanceEvent, ThreadBlock } from "../types";
 import { WritingSurface, type WritingSurfaceHandle } from "./WritingSurface";
@@ -12,6 +13,7 @@ type Props = {
   showPaste: boolean;
   readOnly?: boolean;
   onChange: (content: string, ranges: PasteRange[], events: ProvenanceEvent[]) => void;
+  onSelectionChange: (counts: WritingCounts | null) => void;
   onNotice: (message: string) => void;
   onGeometryChange?: () => void;
 };
@@ -36,6 +38,7 @@ export const ThreadEditor = forwardRef<ThreadEditorHandle, Props>(function Threa
   showPaste,
   readOnly = false,
   onChange,
+  onSelectionChange,
   onNotice,
   onGeometryChange,
 }, forwardedRef) {
@@ -157,6 +160,7 @@ export const ThreadEditor = forwardRef<ThreadEditorHandle, Props>(function Threa
                 autoFocus={index === blocks.length - 1 && block.text === "" && blocks.length > 1}
                 readOnly={readOnly}
                 onChange={(text, blockRanges, events) => updateBlock(block.id, text, blockRanges, events)}
+                onSelectionChange={onSelectionChange}
                 onModEnter={() => addBlock(block.id)}
                 onGeometryChange={onGeometryChange}
               />

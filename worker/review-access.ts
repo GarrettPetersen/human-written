@@ -3,6 +3,7 @@ import { HttpError, json, methodNotAllowed, readJson } from "./http";
 import type { AppEnv } from "./types";
 
 export type ReviewIdentity = { userId: string; connectionId: string; documentId?: string };
+export const reviewScope = "draft:review";
 
 export const activeReviewDocument = `documents.archived_at IS NULL AND (
   documents.user_id = review_connections.user_id OR EXISTS (

@@ -24,6 +24,10 @@
       "/",
       "/index.html",
       "/share-card.png",
+      "/support",
+      "/privacy",
+      "/terms",
+      "/reviewer-demo",
       "/documents",
       "/documents/*",
       "/shared/*"
@@ -34,6 +38,12 @@
       "binding": "DB",
       "database_name": "humanpenned",
       "database_id": "057482f2-5fc3-45b1-a8be-8a0eb1499ea0",
+      "migrations_dir": "migrations"
+    },
+    {
+      "binding": "REVIEWER_DB",
+      "database_name": "humanpenned-directory-review",
+      "database_id": "107e853e-acbd-40ea-8ac5-883f88e7cb7a",
       "migrations_dir": "migrations"
     }
   ],

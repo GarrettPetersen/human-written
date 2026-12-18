@@ -29,7 +29,7 @@ import { countWriting, type WritingCounts } from "../lib/writingCounts";
 import { useRevisionStream } from "../lib/useRevisionStream";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery";
 import { onAppUpdateAvailable } from "../lib/useAppFreshness";
-import { directAssistantsForDevice, isMobileReviewDevice, reviewLaunchUrl, reviewRequest, type DirectAssistant } from "../lib/reviewHandoff";
+import { directAssistantsForDevice, isMobileReviewDevice, reviewLaunchUrl, reviewRequest, reviewUsesCode, type DirectAssistant } from "../lib/reviewHandoff";
 import { useReviewHandoff } from "../lib/useReviewHandoff";
 import type { AssistantSuggestion, DocumentRecord, PasteRange, ProvenanceEvent, ThreadBlock } from "../types";
 import { AssistantLogo } from "./AssistantLogo";
@@ -530,7 +530,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const spellcheckedSpanCount = draft?.pastedRanges.filter((range) => range.sourceKind === "spellcheck").length ?? 0;
   const savedForReview = saveState === "saved" && !pendingEvents.current.length && !savePromise.current;
   const handoff = useReviewHandoff(id, !!draft && canReview && !draft.archivedAt && savedForReview &&
-    (reviewOpen !== null || (reviewMenuOpen && preferredAssistant !== null)));
+    (reviewOpen !== null || (reviewMenuOpen && preferredAssistant !== null && reviewUsesCode(preferredAssistant.id))));
 
   if (loadError) {
     return <main className="load-state"><p className="notice notice--error">{loadError}</p><button className="button" onClick={onBack}>Back to documents</button></main>;
@@ -539,7 +539,9 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const editable = draft.accessRole !== "viewer";
   const reviewPrompt = reviewRequest(window.location.origin, id, draft.title);
   const handoffPrompt = handoff.code ? reviewRequest(window.location.origin, id, draft.title, handoff.code) : null;
-  const chatgptPrompt = handoff.code ? reviewRequest(window.location.origin, id, draft.title, handoff.code, "chatgpt-web") : null;
+  const preferredReviewUrl = preferredAssistant && savedForReview
+    ? reviewLaunchUrl(preferredAssistant.id, reviewPrompt, handoffPrompt)
+    : undefined;
 
   function editorSurfaces() {
     if (draft?.kind === "thread") return threadEditor.current?.surfaces() ?? [];
@@ -653,8 +655,8 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
 
       <FloatingMenu onOpenChange={setReviewMenuOpen}>
         {editable && !draft.archivedAt && <>
-          {preferredAssistant && handoffPrompt && <a href={reviewLaunchUrl(preferredAssistant.id, handoffPrompt)}
-            onClick={() => window.setTimeout(handoff.renew, 0)}>
+          {preferredAssistant && preferredReviewUrl && <a href={preferredReviewUrl}
+            onClick={reviewUsesCode(preferredAssistant.id) ? () => window.setTimeout(handoff.renew, 0) : undefined}>
             <AssistantLogo brand={preferredAssistant.brand} /> {preferredAssistant.id === "grok-bot" ? "Open primary Grok Bot chat" : `Review with ${preferredAssistant.name}`}
           </a>}
           <button onClick={() => openReview()}><MessageSquareText size={16} /> {preferredAssistant ? "Review & access…" : "Review with…"}</button>
@@ -672,7 +674,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       </FloatingMenu>
 
       {reviewOpen && <ReviewDialog documentId={id} prompt={reviewPrompt} mobile={mobileReview} ready={savedForReview}
-        handoffPrompt={handoffPrompt} chatgptPrompt={chatgptPrompt} handoffError={handoff.error} onRenewHandoff={handoff.renew}
+        handoffPrompt={handoffPrompt} handoffError={handoff.error} onRenewHandoff={handoff.renew}
         focusedConnectionId={reviewOpen.connectionId}
         saveError={reviewSaveError ?? (saveState === "error" ? saveError : null)} onRetry={prepareReview}
         onChoose={rememberAssistant} onClose={() => setReviewOpen(null)} />}

@@ -195,7 +195,13 @@ export async function finishGoogleAuth(request: Request, env: AppEnv): Promise<R
     ).bind(normalizedEmail),
   ]);
 
-  const sessionToken = randomToken();
+  const headers = await issueSession(request, env, userId, `${url.origin}${stored.return_path ?? "/documents"}`);
+  headers.append("set-cookie", cookie(STATE_COOKIE, "", request, 0));
+  return new Response(null, { status: 302, headers });
+}
+
+export async function issueSession(request: Request, env: AppEnv, userId: string, location: string, sessionToken = randomToken()): Promise<Headers> {
+  const now = new Date();
   const sessionHash = await sha256(sessionToken);
   const expires = new Date(now.getTime() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await env.DB.batch([
@@ -207,19 +213,22 @@ export async function finishGoogleAuth(request: Request, env: AppEnv): Promise<R
   ]);
 
   const headers = new Headers({
-    location: `${url.origin}${stored.return_path ?? "/documents"}`,
+    location,
     "cache-control": "no-store",
   });
   headers.append(
     "set-cookie",
     cookie(SESSION_COOKIE, sessionToken, request, SESSION_DAYS * 24 * 60 * 60),
   );
-  headers.append("set-cookie", cookie(STATE_COOKIE, "", request, 0));
-  return new Response(null, { status: 302, headers });
+  return headers;
+}
+
+export function readSessionToken(request: Request): string | null {
+  return cookieValue(request, SESSION_COOKIE);
 }
 
 export async function currentUser(request: Request, env: AppEnv): Promise<UserRow | null> {
-  const token = cookieValue(request, SESSION_COOKIE);
+  const token = readSessionToken(request);
   if (!token) return null;
   const tokenHash = await sha256(token);
   return env.DB.prepare(
@@ -255,7 +264,7 @@ export async function sessionResponse(request: Request, env: AppEnv): Promise<Re
 }
 
 export async function logout(request: Request, env: AppEnv): Promise<Response> {
-  const token = cookieValue(request, SESSION_COOKIE);
+  const token = readSessionToken(request);
   if (token) {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?")
       .bind(await sha256(token))

@@ -49,6 +49,9 @@ export function Landing({ authConfigured, redirectUri, error }: Props) {
 
       <footer className="landing__footer">
         <a href="/verify">Verify an evidence package</a>
+        <a href="/support">Support</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
       </footer>
     </main>
   );

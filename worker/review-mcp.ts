@@ -4,7 +4,7 @@ import { anchorContext, locateReviewAnchor } from "../src/lib/reviewAnchors";
 import { analyzeEditingEvents } from "./assistant-diff";
 import { sha256 } from "./crypto";
 import { HttpError, json } from "./http";
-import { grantedDocument, reviewDisplayName, type ReviewIdentity } from "./review-access";
+import { grantedDocument, reviewDisplayName, reviewScope, type ReviewIdentity } from "./review-access";
 import { identityForReviewToken, redeemReviewCode } from "./review-handoffs";
 import { parseStoredThread } from "./thread-content";
 import type { AppEnv, DocumentRow } from "./types";
@@ -55,21 +55,26 @@ async function serveMcp(request: Request, makeServer: (origin: string) => McpSer
 
 function reviewServer(env: AppEnv, authenticated: ReviewIdentity | null, origin: string, context: Pick<ExecutionContext, "waitUntil">) {
   const instructions = `${guidelines}\n${identification}` + (authenticated ? "" :
-    "\nStart with redeem_review_code using the code in the writer’s request. Pass the returned access_token to each review tool. Keep it private and reuse it for authorized follow-ups.");
+    "\nReuse the private access_token for this draft whenever you already have one. Use redeem_review_code only for the initial connection, and pass the returned access_token to each review tool until the writer revokes access.");
   const server = new McpServer({ name: "human-penned", version: "1.0.0" }, { instructions });
-  const readOnly = { readOnlyHint: true, openWorldHint: false };
+  const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
   const draftArguments = { ...locator, ...(authenticated ? {} : accessTokenArg) };
+  const toolAuth = authenticated ? { _meta: { securitySchemes: [{ type: "oauth2", scopes: [reviewScope] }] } } : {};
 
   if (!authenticated) server.registerTool("redeem_review_code", {
-    description: "Exchange the one-use code in a writer’s Human Penned request for access to its draft. Keep the token private and pass it into the review tools.",
+    title: "Redeem a draft review code",
+    description: "Exchange the one-use code in a writer’s Human Penned request for initial draft access. If you already have the access token, reuse it for all review tools and follow-ups.",
     inputSchema: z.object({ code: z.string().length(43).describe("The one-use review code in the writer’s prompt.") }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, ({ code }) => toolResult(() => redeemReviewCode(env, code, origin)));
 
   server.registerTool("identify_reviewer", {
+    ...toolAuth,
+    title: "Set the reviewer name",
     description: `${identification} This sets the display name of your own connection and credits new comments with that name.`,
+    // Keep Unicode validation on the server because OpenAI's tool scan rejects the schema pattern.
     inputSchema: z.object({ ...draftArguments, display_name: z.string().trim().min(1).max(80)
-      .regex(/^[^\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]+$/u)
+      .refine((name) => !/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name), "Use a single-line reviewer name.")
       .describe("Your current user-visible name, such as Muse Code or the name of a specific Grok Bot.") }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, (args) => withDraft(args, async (draft, identity) => {
@@ -82,6 +87,8 @@ function reviewServer(env: AppEnv, authenticated: ReviewIdentity | null, origin:
   }));
 
   server.registerTool("read_document", {
+    ...toolAuth,
+    title: "Read a draft",
     description: `Read the saved draft. ${guidelines} Offsets and lengths are UTF-16. Follow next_offset if present. For threads, the first call lists the post IDs and text.`,
     inputSchema: z.object({ ...draftArguments, block_id: blockId.optional(), offset: offset.default(0) }),
     annotations: readOnly,
@@ -109,6 +116,8 @@ function reviewServer(env: AppEnv, authenticated: ReviewIdentity | null, origin:
   }));
 
   server.registerTool("search_document", {
+    ...toolAuth,
+    title: "Search a draft",
     description: `Find literal text in the complete saved draft and return offsets and post IDs for feedback. ${guidelines}`,
     inputSchema: z.object({ ...draftArguments, query: z.string().min(1).max(500), after: offset.default(0).describe("Number of matching passages to skip for pagination.") }),
     annotations: readOnly,
@@ -129,6 +138,8 @@ function reviewServer(env: AppEnv, authenticated: ReviewIdentity | null, origin:
   }));
 
   server.registerTool("read_changes", {
+    ...toolAuth,
+    title: "Read changes since the last review",
     description: "Locate saved changes since this assistant’s last completed review. For a first review, read the draft. For subsequent reviews, read relevant passages in the current draft before posting feedback. Follow next_after_sequence for more changes. Excerpts are labelled and are not ends of the draft.",
     inputSchema: z.object({ ...draftArguments, after_sequence: offset.optional() }),
     annotations: readOnly,
@@ -147,6 +158,8 @@ function reviewServer(env: AppEnv, authenticated: ReviewIdentity | null, origin:
   }));
 
   server.registerTool("post_feedback", {
+    ...toolAuth,
+    title: "Post private inline feedback",
     description: `Post inline notes and optional one-click corrections to this saved revision. ${guidelines} Send an empty array to complete a review with no actionable feedback. The writer can accept supported corrections in the editor.`,
     inputSchema: z.object({ ...draftArguments, revision, suggestions: z.array(reviewItem).max(16) }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

@@ -21,3 +21,10 @@
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+/reviewer-media/*
+  X-Robots-Tag: noindex, nofollow
+
+/.well-known/openai-apps-challenge
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-store

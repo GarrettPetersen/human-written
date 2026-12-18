@@ -34,16 +34,17 @@ export function reviewLaunchers(mobile: boolean) {
   ];
 }
 
-export function reviewRequest(origin: string, documentId: string, documentTitle: string, code?: string, assistant?: DirectAssistant | WebAssistant): string {
+export function reviewUsesCode(assistant: DirectAssistant | WebAssistant): boolean {
+  return assistant === "grok-bot" || assistant === "codex";
+}
+
+export function reviewRequest(origin: string, documentId: string, documentTitle: string, code?: string): string {
   const draft = new URL(`/documents/${encodeURIComponent(documentId)}`, origin);
   const server = new URL("/mcp", origin);
   const title = documentTitle.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]+/gu, " ").trim() || "Untitled";
-  let access = `If you need to connect Human Penned, its MCP server is ${server.href}. Ask me to approve access to this draft if needed.`;
-  if (code && assistant === "chatgpt-web") {
-    access = `Review code: ${code}. Use the attached Human Penned plugin. Call redeem_review_code and pass its access_token to the review tools. Keep the token private. If the tools are missing, ask me to pick @Human Penned in the composer. Do not try a terminal or direct HTTP request.`;
-  } else if (code) {
-    access = `Review code: ${code}. If available, call redeem_review_code and pass its access_token to the review tools. Otherwise try connected MCP, or POST the code in a JSON code field to ${new URL("/api/review/redeem", origin).href} and use its Bearer token on ${server.href}. Keep the token private.`;
-  }
+  const access = code
+    ? `Reuse the private access_token on follow-ups. Use connected MCP first. Otherwise redeem this code once: ${code}. Call redeem_review_code or POST {"code":"…"} to ${new URL("/api/review/redeem", origin).href}; use the token as Bearer on ${server.href}. In a shell, save it in a 0600 file outside the project keyed by SHA-256(code) before exiting.`
+    : `Use the connected Human Penned integration at ${server.href}. If the tools are missing, ask me to enable Human Penned in this chat. If draft access is denied, ask me to allow this draft in Human Penned.`;
   return `${title}\n\nReview my latest changes: ${draft.href}\n` +
     "If this is a new chat, use the draft title as its name.\n" +
     "Use Human Penned MCP to read and review. Do not open the draft in a browser.\n" +
@@ -51,7 +52,9 @@ export function reviewRequest(origin: string, documentId: string, documentTitle:
     "Use identify_reviewer with your display name if you know it. Leave actionable inline comments and small one-click corrections.";
 }
 
-export function reviewLaunchUrl(assistant: DirectAssistant | WebAssistant, prompt: string): string {
+export function reviewLaunchUrl(assistant: DirectAssistant | WebAssistant, connectedPrompt: string, handoffPrompt: string | null): string | undefined {
+  const prompt = reviewUsesCode(assistant) ? handoffPrompt : connectedPrompt;
+  if (!prompt) return undefined;
   const text = encodeURIComponent(assistant === "grok-bot" ? prompt.replace(/\r\n?|\n/g, " ") : prompt);
   switch (assistant) {
     case "grok-bot": return `grokbot://app/v1/prompt?text=${text}`;

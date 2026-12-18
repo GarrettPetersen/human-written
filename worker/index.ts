@@ -32,12 +32,16 @@ import { HttpError, json, methodNotAllowed } from "./http";
 import type { AppEnv } from "./types";
 import { productShareCard } from "./share-card";
 import { recordCrashReport, updateCrashTelemetryPreference } from "./telemetry";
+import { publicInformation } from "./public-information";
+import { reviewerLogin, workspaceForBrowser } from "./reviewer-workspace";
 
 export { DocumentRoom } from "./document-room";
 
 async function api(request: Request, env: AppEnv, context: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
+  const information = publicInformation(request, pathname);
+  if (information) return information;
 
   if (pathname === "/share-card.png") {
     return request.method === "GET" || request.method === "HEAD"
@@ -196,13 +200,15 @@ export default {
   async fetch(request: Request, env: AppEnv, context: ExecutionContext): Promise<Response> {
     try {
       const url = new URL(request.url);
+      if (url.pathname === "/reviewer-demo") return await reviewerLogin(request, env);
       if (url.pathname === "/mcp/review") return await serveReviewCodeMcp(request, env, context);
       if (url.pathname === "/mcp") {
         const identity = await reviewHandoffIdentity(request, env);
         if (identity) return await serveReviewMcp(request, env, identity, context);
       }
       if (isReviewProtocolPath(url.pathname)) return await reviewOAuth(url.origin).fetch(request, env, context);
-      return await api(request, env, context);
+      const usesBrowserSession = url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/auth/google/") && url.pathname !== "/api/review/redeem";
+      return await api(request, usesBrowserSession ? workspaceForBrowser(request, env) : env, context);
     } catch (error) {
       if (error instanceof HttpError) return json({ error: error.message }, { status: error.status });
       console.error("Unhandled request error", error);

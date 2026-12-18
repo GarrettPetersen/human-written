@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 
 const builtWorker = "dist/humanpenned";
+const reviewerPassword = randomBytes(32).toString("base64url");
+const digest = (value) => createHash("sha256").update(value).digest("base64url");
 const wasmFiles = (await readdir(`${builtWorker}/assets`)).filter((file) => file.endsWith(".wasm"));
 const worker = new Miniflare(convertV4MiniflareOptions({
   modules: [{ type: "ESModule", path: resolve(builtWorker, "index.js") },
@@ -12,7 +14,8 @@ const worker = new Miniflare(convertV4MiniflareOptions({
   modulesRoot: builtWorker,
   compatibilityDate: "2026-08-18",
   compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
-  d1Databases: ["DB"],
+  d1Databases: ["DB", "REVIEWER_DB"],
+  bindings: { REVIEWER_PASSWORD_HASH: digest(reviewerPassword) },
   kvNamespaces: ["OAUTH_KV"],
   durableObjects: { DOCUMENT_ROOMS: { className: "DocumentRoom", useSQLite: true } },
 }));
@@ -27,7 +30,6 @@ const initialText = "I will tpye this draft myself.";
 const documentUrl = `${origin}/documents/${draft}`;
 const now = new Date().toISOString();
 const sessions = { owner: `hp_session=${session}`, viewer: `hp_session=${viewerSession}` };
-const digest = (value) => createHash("sha256").update(value).digest("base64url");
 const call = (path, init) => worker.dispatchFetch(`${origin}${path}`, init);
 const jsonHeaders = { "content-type": "application/json" };
 
@@ -38,9 +40,11 @@ async function expectStatus(response, status) {
 
 try {
   const db = await worker.getD1Database("DB");
+  const reviewDb = await worker.getD1Database("REVIEWER_DB");
   for (const file of (await readdir("migrations")).filter((name) => name.endsWith(".sql")).sort()) {
     const migration = await readFile(`migrations/${file}`, "utf8");
-    await db.batch(migration.split(";").map((statement) => statement.trim()).filter(Boolean).map((statement) => db.prepare(statement)));
+    const statements = migration.split(";").map((statement) => statement.trim()).filter(Boolean);
+    await Promise.all([db, reviewDb].map((database) => database.batch(statements.map((statement) => database.prepare(statement)))));
   }
   for (const [user, cookie] of [[owner, session], [viewer, viewerSession]]) {
     await db.prepare("INSERT INTO users (id, google_sub, email, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
@@ -70,33 +74,70 @@ try {
       redirect_uris: [redirect], response_types: ["code"], grant_types: ["authorization_code", "refresh_token"],
       token_endpoint_auth_method: "none" }),
   }), 201)).json();
-  const verifier = randomUUID() + randomUUID();
-  const authorization = new URLSearchParams({ client_id: client.client_id, redirect_uri: redirect, response_type: "code",
-    scope: "draft:review", state: "review-test", code_challenge: digest(verifier), code_challenge_method: "S256", resource: `${origin}/mcp` });
-  const signIn = await expectStatus(await call(`/authorize?${authorization}`, { redirect: "manual" }), 302);
+  function authorizationPath(verifier) {
+    const parameters = new URLSearchParams({ client_id: client.client_id, redirect_uri: redirect, response_type: "code",
+      scope: "draft:review", state: "review-test", code_challenge: digest(verifier), code_challenge_method: "S256", resource: `${origin}/mcp` });
+    return `/authorize?${parameters}`;
+  }
+  const signIn = await expectStatus(await call(authorizationPath(randomUUID() + randomUUID()), { redirect: "manual" }), 302);
   assert.match(signIn.headers.get("location"), /\/api\/auth\/google\/start\?return=/);
-  const consent = await expectStatus(await call(`/authorize?${authorization}`, { headers: { cookie: sessions.owner } }), 200);
-  const form = await consent.text();
-  assert.match(form, /Review test client/);
-  assert.match(form, new RegExp(draft));
-  const handle = form.match(/name="handle" value="([^"]+)"/)[1];
-  const approval = await expectStatus(await call("/authorize", {
-    method: "POST", redirect: "manual", headers: { origin, cookie: [sessions.owner,
-      ...consent.headers.getSetCookie().map((value) => value.split(";")[0])].join("; ") },
-    body: new URLSearchParams({ handle, document: draft, decision: "allow" }),
-  }), 303);
-  const callback = new URL(approval.headers.get("location"));
-  assert.equal(callback.searchParams.get("state"), "review-test");
-  const token = await (await expectStatus(await call("/oauth/token", {
-    method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: callback.searchParams.get("code"),
-      code_verifier: verifier, client_id: client.client_id, redirect_uri: redirect, resource: `${origin}/mcp` }),
-  }), 200)).json();
+  async function authorizeDraft(cookie, document, allowedTitle, hiddenTitle) {
+    const verifier = randomUUID() + randomUUID();
+    const consent = await expectStatus(await call(authorizationPath(verifier), { headers: { cookie } }), 200);
+    assert.equal(consent.headers.get("referrer-policy"), "strict-origin");
+    const form = await consent.text();
+    assert.match(form, /Review test client/);
+    assert.ok(form.includes(`name="document" value="${document}" aria-label="Allow review of ${allowedTitle}"`));
+    assert.ok(!form.includes(`aria-label="Allow review of ${hiddenTitle}"`));
+    const handle = form.match(/name="handle" value="([^"]+)"/)[1];
+    const consentCookies = [cookie, ...consent.headers.getSetCookie().map((value) => value.split(";")[0])].join("; ");
+    const consentPost = (source) => call("/authorize", {
+      method: "POST", redirect: "manual", headers: { origin: source, cookie: consentCookies },
+      body: new URLSearchParams({ handle, document }),
+    });
+    await expectStatus(await consentPost("null"), 403);
+    const approval = await expectStatus(await consentPost(origin), 303);
+    const callback = new URL(approval.headers.get("location"));
+    assert.equal(callback.searchParams.get("state"), "review-test");
+    return (await expectStatus(await call("/oauth/token", {
+      method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: callback.searchParams.get("code"),
+        code_verifier: verifier, client_id: client.client_id, redirect_uri: redirect, resource: `${origin}/mcp` }),
+    }), 200)).json();
+  }
+  let token = await authorizeDraft(sessions.owner, draft, "Review test", "The lighthouse");
+
+  await expectStatus(await call("/reviewer-demo"), 200);
+  const demoLogin = (password) => call("/reviewer-demo", {
+    method: "POST", redirect: "manual", headers: { origin },
+    body: new URLSearchParams({ username: "openai-reviewer", password }),
+  });
+  await expectStatus(await demoLogin("invalid password"), 401);
+  const demoSession = await expectStatus(await demoLogin(reviewerPassword), 303);
+  const demoCookie = demoSession.headers.getSetCookie()[0].split(";")[0];
+  const demoRequest = (path) => call(path, { headers: { cookie: demoCookie } });
+  const demoAccount = await (await expectStatus(await demoRequest("/api/session"), 200)).json();
+  assert.equal(demoAccount.user.isAdmin, false);
+  const { documents: demoDocuments } = await (await expectStatus(await demoRequest("/api/documents"), 200)).json();
+  assert.deepEqual(demoDocuments.map(({ title }) => title).sort(), ["The lighthouse", "Unapproved notes"]);
+  const demoDraft = demoDocuments.find(({ title }) => title === "The lighthouse").id;
+  await expectStatus(await demoRequest(`/api/documents/${draft}`), 404);
+  await expectStatus(await call(`/api/documents/${demoDraft}`, { headers: { cookie: sessions.owner } }), 404);
+  const demoToken = await authorizeDraft(demoCookie, demoDraft, "The lighthouse", "Review test");
 
   let id = 0;
-  async function rpc(method, params, accessToken = token.access_token, endpoint = "/mcp") {
+  async function rpc(method, params, accessToken = token.access_token, endpoint = "/mcp", protocol = "2025-11-25") {
+    const protocolHeaders = { "MCP-Protocol-Version": protocol };
+    if (protocol === "2026-07-28") {
+      protocolHeaders["Mcp-Method"] = method;
+      params = { ...params, _meta: {
+        "io.modelcontextprotocol/protocolVersion": protocol,
+        "io.modelcontextprotocol/clientInfo": { name: "Review scanner test", version: "1.0.0" },
+        "io.modelcontextprotocol/clientCapabilities": {},
+      } };
+    }
     const response = await expectStatus(await call(endpoint, {
       method: "POST", headers: { ...jsonHeaders, accept: "application/json, text/event-stream",
-        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}), "MCP-Protocol-Version": "2025-11-25" },
+        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}), ...protocolHeaders },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
     }), 200);
     const envelope = response.headers.get("content-type").includes("text/event-stream")
@@ -109,8 +150,27 @@ try {
   assert.match(initialization.instructions, /identify_reviewer/);
   const catalog = await rpc("tools/list", {});
   assert.deepEqual(catalog.tools.map(({ name }) => name).sort(), ["identify_reviewer", "post_feedback", "read_changes", "read_document", "search_document"]);
+  const discover = await rpc("server/discover", {}, token.access_token, "/mcp", "2026-07-28");
+  assert.ok(discover.supportedVersions.includes("2026-07-28"));
+  assert.ok(discover.capabilities.tools);
+  const modernCatalog = await rpc("tools/list", {}, token.access_token, "/mcp", "2026-07-28");
+  assert.deepEqual(modernCatalog.tools, catalog.tools);
+  for (const entry of catalog.tools) {
+    assert.ok(entry.title);
+    assert.deepEqual(entry._meta?.securitySchemes, [{ type: "oauth2", scopes: ["draft:review"] }]);
+    assert.equal(typeof entry.annotations.readOnlyHint, "boolean");
+    assert.equal(typeof entry.annotations.destructiveHint, "boolean");
+    assert.equal(entry.annotations.openWorldHint, false);
+  }
   assert.equal(catalog.tools.find(({ name }) => name === "read_document").inputSchema.properties.access_token, undefined);
+  assert.equal(catalog.tools.find(({ name }) => name === "identify_reviewer").inputSchema.properties.display_name.pattern, undefined);
   const tool = (name, args = {}) => rpc("tools/call", { name, arguments: { document_url: documentUrl, ...args } });
+  const demoUrl = `${origin}/documents/${demoDraft}`;
+  const readAsDemo = (document_url) => rpc("tools/call", { name: "read_document", arguments: { document_url } }, demoToken.access_token);
+  assert.match((await readAsDemo(demoUrl)).structuredContent.text, /tpye/);
+  assert.ok((await readAsDemo(documentUrl)).isError);
+  assert.ok((await readAsDemo(`${origin}/documents/${demoDocuments.find(({ title }) => title === "Unapproved notes").id}`)).isError);
+  assert.ok((await tool("read_document", { document_url: demoUrl })).isError);
   const accessPath = `/api/documents/${draft}/review-access`;
   async function readAccess() {
     return (await (await expectStatus(await call(accessPath, { headers: { cookie: sessions.owner } }), 200)).json()).connections;
@@ -131,6 +191,16 @@ try {
   assert.ok((await tool("read_document", { document_url: `https://another.test/documents/${draft}` })).isError);
   assert.equal((await tool("search_document", { query: "tpye" })).structuredContent.matches[0].from, 7);
   assert.equal((await tool("read_changes")).structuredContent.first_review, true);
+
+  assert.ok(token.refresh_token);
+  const renewed = await (await expectStatus(await call("/oauth/token", {
+    method: "POST", body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: token.refresh_token,
+      client_id: client.client_id, resource: `${origin}/mcp` }),
+  }), 200)).json();
+  assert.notEqual(renewed.access_token, token.access_token);
+  token = renewed;
+  assert.equal((await tool("read_document")).structuredContent.text, initialText);
+  assert.ok((await tool("read_document", { document_url: `${origin}/documents/${another}` })).isError);
 
   const editorSocket = (await expectStatus(await call(`/api/documents/${draft}/live`, {
     headers: { cookie: sessions.owner, upgrade: "websocket" },
@@ -215,12 +285,13 @@ try {
   const { code } = await active.json();
   assert.equal((await readAccess()).length, 2);
   const claims = await Promise.all([redeem(code), redeem(code)]);
-  assert.deepEqual(claims.map(({ status }) => status).sort(), [200, 403]);
+  assert.deepEqual(claims.map(({ status }) => status).sort(), [200, 409]);
   const claimResponse = claims.find(({ status }) => status === 200);
   assert.equal(claimResponse.headers.get("cache-control"), "no-store");
   const grant = await claimResponse.json();
   assert.equal(grant.document_url, documentUrl);
   assert.equal(grant.mcp_url, `${origin}/mcp`);
+  assert.match(grant.instructions, /reuse it for this draft on follow-ups/);
   const handoffTool = (name, args = {}) => rpc("tools/call", { name, arguments: { document_url: documentUrl, ...args } }, grant.access_token);
   const handoffDocument = await handoffTool("read_document");
   assert.equal(handoffDocument.structuredContent.text, initialText.replace("tpye", "type"));
@@ -234,11 +305,32 @@ try {
     method: "PATCH", headers: { ...jsonHeaders, cookie: sessions.owner, origin },
     body: JSON.stringify({ connectionId: handoffConnection.id, allowed: true }),
   }), 404);
+  assert.equal((await handoffTool("post_feedback", { revision: handoffDocument.structuredContent.revision, suggestions: [] })).structuredContent.posted, 0);
   await db.prepare("UPDATE review_handoffs SET expires_at = 0 WHERE code_hash = ?").bind(digest(code)).run();
-  const handoffFeedback = await handoffTool("post_feedback", { revision: handoffDocument.structuredContent.revision,
+  const repeatClaim = await expectStatus(await redeem(code), 409);
+  const repeatError = await repeatClaim.json();
+  assert.deepEqual(Object.keys(repeatError), ["error"]);
+  assert.match(repeatError.error, /Reuse the original access_token/);
+  const followUp = "\nWe checked the chart again.";
+  const revisedText = handoffDocument.structuredContent.text + followUp;
+  const revisedDraft = (await (await expectStatus(await call(`/api/documents/${draft}`, {
+    method: "PATCH", headers: { ...jsonHeaders, cookie: sessions.owner }, body: JSON.stringify({
+      revision: handoffDocument.structuredContent.revision,
+      title: handoffDocument.structuredContent.title,
+      content: revisedText,
+      events: [{ id: randomUUID(), kind: "type", at: now, changes: [{
+        from: handoffDocument.structuredContent.text.length, to: handoffDocument.structuredContent.text.length,
+        inserted: followUp, removed: "",
+      }] }],
+    }),
+  }), 200)).json()).document;
+  assert.equal((await handoffTool("read_document")).structuredContent.text, revisedText);
+  assert.match((await handoffTool("read_changes")).structuredContent.changes, /We checked the chart again/);
+  const handoffFeedback = await handoffTool("post_feedback", { revision: revisedDraft.revision,
     suggestions: [{ category: "clarity", quote: "this draft", explanation: "Identify the specific draft." }] });
   assert.equal(handoffFeedback.structuredContent?.posted, 1, JSON.stringify(handoffFeedback));
   await setAccess(draft, false, handoffConnection.id);
+  assert.match((await (await expectStatus(await redeem(code), 403)).json()).error, /disabled this review connection/);
   await expectStatus(await call(accessPath, {
     method: "PATCH", headers: { ...jsonHeaders, cookie: sessions.owner, origin },
     body: JSON.stringify({ connectionId: handoffConnection.id, allowed: true }),
@@ -253,6 +345,7 @@ try {
   const connectorInit = await connector("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Connector test", version: "1" } });
   assert.match(connectorInit.instructions, /redeem_review_code/);
   const connectorTools = (await connector("tools/list", {})).tools;
+  assert.ok(connectorTools.every(({ _meta }) => !_meta?.securitySchemes));
   assert.ok(connectorTools.some(({ name }) => name === "redeem_review_code"));
   for (const { inputSchema } of connectorTools.filter(({ name }) => name !== "redeem_review_code")) {
     assert.ok(inputSchema.required.includes("access_token"));
@@ -262,11 +355,11 @@ try {
   const connectorCode = (await (await expectStatus(await issue(), 200)).json()).code;
   const connectorCredentials = (await connectorTool("redeem_review_code", { code: connectorCode })).structuredContent;
   assert.equal(connectorCredentials.document_url, documentUrl);
-  await expectStatus(await redeem(connectorCode), 403);
+  await expectStatus(await redeem(connectorCode), 409);
   const connectorDraft = { document_url: documentUrl, access_token: connectorCredentials.access_token };
   assert.ok((await connectorTool("read_document", { ...connectorDraft, document_url: otherUrl })).isError);
   const connectorRead = (await connectorTool("read_document", connectorDraft)).structuredContent;
-  assert.equal(connectorRead.text, initialText.replace("tpye", "type"));
+  assert.equal(connectorRead.text, revisedText);
   assert.equal((await connectorTool("identify_reviewer", { ...connectorDraft, display_name: "Web connector" })).structuredContent.display_name, "Web connector");
   const connectorPost = await connectorTool("post_feedback", { ...connectorDraft, revision: connectorRead.revision,
     suggestions: [{ category: "clarity", quote: "myself", explanation: "Check whether this emphasis is needed." }] });

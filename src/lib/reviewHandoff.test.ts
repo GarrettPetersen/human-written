@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directAssistants, directAssistantsForDevice, isMobileReviewDevice, reviewLaunchers, reviewLaunchUrl, reviewRequest } from "./reviewHandoff";
+import { directAssistants, directAssistantsForDevice, isMobileReviewDevice, reviewLaunchers, reviewLaunchUrl, reviewRequest, reviewUsesCode } from "./reviewHandoff";
 
 describe("external review handoff", () => {
   const origin = "https://humanpenned.test";
@@ -29,15 +29,16 @@ describe("external review handoff", () => {
     expect(request.startsWith("Fan Ye & the Later Han\n\n")).toBe(true);
     expect(request).toContain("If this is a new chat, use the draft title as its name.");
     expect(request).toContain("Use identify_reviewer with your display name");
+    const codeRequest = reviewRequest(origin, id, "Fan Ye & the Later Han", "a".repeat(43));
     for (const assistant of directAssistants) {
-      const url = new URL(reviewLaunchUrl(assistant.id, request));
-      const expected = assistant.id === "grok-bot" ? request.replaceAll("\n", " ") : request;
+      const url = new URL(reviewLaunchUrl(assistant.id, request, codeRequest)!);
+      const expected = assistant.id === "grok-bot" ? codeRequest.replaceAll("\n", " ") : reviewUsesCode(assistant.id) ? codeRequest : request;
       expect(Array.from(url.searchParams.values())).toEqual([expected]);
     }
   });
 
   it("passes a single-line prompt to the primary Grok Bot chat", () => {
-    const url = new URL(reviewLaunchUrl("grok-bot", "Review Fan Ye & the Later Han.\nUse the draft title.\r\nLeave inline comments."));
+    const url = new URL(reviewLaunchUrl("grok-bot", "", "Review Fan Ye & the Later Han.\nUse the draft title.\r\nLeave inline comments.")!);
     expect(`${url.protocol}//${url.host}${url.pathname}`).toBe("grokbot://app/v1/prompt");
     expect(url.searchParams.get("id")).toBeNull();
     expect(url.searchParams.get("text")).toBe("Review Fan Ye & the Later Han. Use the draft title. Leave inline comments.");
@@ -46,13 +47,18 @@ describe("external review handoff", () => {
   it.each([
     ["chatgpt-web", "https://chatgpt.com/", "prompt"],
     ["claude-web", "https://claude.ai/new", "q"],
-  ] as const)("preserves the full request for %s", (assistant, destination, parameter) => {
+    ["claude-desktop", "claude://claude.ai/new", "q"],
+  ] as const)("launches %s with the OAuth request even if a code exists", (assistant, destination, parameter) => {
     const title = "Fan Ye & the Later Han + 漢 #1";
-    const request = reviewRequest(origin, id, title, "a".repeat(43), assistant);
-    const url = new URL(reviewLaunchUrl(assistant, request));
-    expect(url.origin + url.pathname).toBe(destination);
+    const code = "a".repeat(43);
+    const request = reviewRequest(origin, id, title);
+    const href = reviewLaunchUrl(assistant, request, reviewRequest(origin, id, title, code));
+    expect(href).toBe(reviewLaunchUrl(assistant, request, null));
+    const url = new URL(href!);
+    expect(`${url.protocol}//${url.host}${url.pathname}`).toBe(destination);
     expect(Array.from(url.searchParams.entries())).toEqual([[parameter, request]]);
     expect(url.searchParams.get(parameter)?.split("\n", 1)).toEqual([title]);
+    expect(url.href).not.toContain(code);
   });
 
   it("keeps the title on one line and handles an untitled draft", () => {
@@ -64,8 +70,8 @@ describe("external review handoff", () => {
     const code = "a".repeat(43);
     const prompt = reviewRequest(origin, id, '"'.repeat(180), code);
     expect(prompt.length).toBeLessThanOrEqual(1000);
-    const link = new URL(reviewLaunchUrl("grok-bot", prompt));
-    expect(link.searchParams.get("text")).toContain(`Review code: ${code}.`);
+    const link = new URL(reviewLaunchUrl("grok-bot", "", prompt)!);
+    expect(link.searchParams.get("text")).toContain(`redeem this code once: ${code}.`);
     expect(link.searchParams.get("text")).toContain(`${origin}/api/review/redeem`);
     expect(link.searchParams.get("text")).not.toContain("Ask me to approve");
   });
@@ -74,16 +80,23 @@ describe("external review handoff", () => {
     const prompt = reviewRequest(origin, id, "Review draft", "a".repeat(43));
     expect(prompt).toContain("Use Human Penned MCP to read and review. Do not open the draft in a browser.");
     expect(prompt).toContain("If you still lack MCP access, report the blocker and stop.");
-    expect(prompt).toContain("If available, call redeem_review_code and pass its access_token to the review tools.");
-    expect(prompt.indexOf("Otherwise try connected MCP")).toBeLessThan(prompt.indexOf("POST the code"));
+    expect(prompt).toContain("Reuse the private access_token on follow-ups.");
+    expect(prompt).toContain("save it in a 0600 file outside the project");
+    expect(prompt.indexOf("Use connected MCP first")).toBeLessThan(prompt.indexOf("redeem this code once"));
   });
 
-  it("asks ChatGPT to attach Human Penned instead of trying terminal redemption", () => {
-    const prompt = reviewRequest(origin, id, "Review draft", "a".repeat(43), "chatgpt-web");
-    expect(prompt).toContain("Call redeem_review_code and pass its access_token to the review tools.");
-    expect(prompt).toContain("ask me to pick @Human Penned in the composer");
-    expect(prompt).not.toContain("/api/review/redeem");
+  it("asks the writer to enable the connector and approve this draft without passing credentials", () => {
+    const prompt = reviewRequest(origin, id, "Review draft");
+    expect(prompt).toContain("ask me to enable Human Penned in this chat");
+    expect(prompt).toContain("ask me to allow this draft in Human Penned");
+    expect(prompt).not.toMatch(/access_token|Review code|redeem/);
     expect(prompt).toContain("Do not open the draft in a browser.");
     expect(prompt).toContain("If you still lack MCP access, report the blocker and stop.");
+  });
+
+  it("does not launch assistants that use review codes before the request is ready", () => {
+    const prompt = reviewRequest(origin, id, "Review draft");
+    expect(reviewLaunchUrl("grok-bot", prompt, null)).toBeUndefined();
+    expect(reviewLaunchUrl("codex", prompt, null)).toBeUndefined();
   });
 });

@@ -1,5 +1,7 @@
 export type AppEnv = Env & {
   OAUTH_KV: KVNamespace;
+  REVIEWER_DB?: D1Database;
+  REVIEWER_PASSWORD_HASH?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
 };

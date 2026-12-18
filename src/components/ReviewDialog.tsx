@@ -1,17 +1,16 @@
 import { ArrowUpRight, Check, Clipboard, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { reviewLaunchers, reviewLaunchUrl, type DirectAssistant } from "../lib/reviewHandoff";
+import { reviewLaunchers, reviewLaunchUrl, reviewUsesCode, type DirectAssistant } from "../lib/reviewHandoff";
 import type { ReviewConnection } from "../types";
 import { AssistantLogo } from "./AssistantLogo";
 
-type ReviewClipboardItem = "request" | "url" | "chatgpt-url";
+type ReviewClipboardItem = "request" | "one-time-request" | "url";
 
 type Props = {
   documentId: string;
   prompt: string;
   handoffPrompt: string | null;
-  chatgptPrompt: string | null;
   handoffError?: string;
   onRenewHandoff: () => void;
   mobile: boolean;
@@ -23,7 +22,7 @@ type Props = {
   onClose: () => void;
 };
 
-export function ReviewDialog({ documentId, prompt, handoffPrompt, chatgptPrompt, handoffError, onRenewHandoff, mobile, ready, saveError, focusedConnectionId, onRetry, onChoose, onClose }: Props) {
+export function ReviewDialog({ documentId, prompt, handoffPrompt, handoffError, onRenewHandoff, mobile, ready, saveError, focusedConnectionId, onRetry, onChoose, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const focusedConnection = useRef<HTMLDivElement>(null);
   const didFocusConnection = useRef(false);
@@ -35,7 +34,8 @@ export function ReviewDialog({ documentId, prompt, handoffPrompt, chatgptPrompt,
   const [manual, setManual] = useState<string | null>(null);
   const requestVersion = useRef(0);
   const endpoint = new URL("/mcp", window.location.origin).href;
-  const chatgptEndpoint = new URL("/mcp/review", window.location.origin).href;
+  const claudeSetup = new URL("https://claude.ai/customize/connectors");
+  claudeSetup.search = new URLSearchParams({ modal: "add-custom-connector", connectorName: "Human Penned", connectorUrl: endpoint }).toString();
 
   const refresh = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -72,10 +72,10 @@ export function ReviewDialog({ documentId, prompt, handoffPrompt, chatgptPrompt,
   async function copy(what: ReviewClipboardItem) {
     setError(null);
     setAccessNotice(null);
-    const text = what === "request" ? handoffPrompt : what === "chatgpt-url" ? chatgptEndpoint : endpoint;
+    const text = what === "request" ? prompt : what === "one-time-request" ? handoffPrompt : endpoint;
     if (!text) return;
     const writing = writeToClipboard(what, text);
-    if (what === "request") onRenewHandoff();
+    if (what === "one-time-request") onRenewHandoff();
     setError(await writing);
   }
 
@@ -84,11 +84,11 @@ export function ReviewDialog({ documentId, prompt, handoffPrompt, chatgptPrompt,
     try {
       await navigator.clipboard.writeText(text);
       setCopied(what);
-      if (what === "request") setManual(null);
+      setManual(null);
       return null;
     } catch {
-      if (what === "request") setManual(text);
-      return what === "request" ? "Select and copy the review request below." : "Select and copy the server address shown above.";
+      if (what !== "url") setManual(text);
+      return what === "url" ? "Select and copy the server address." : "Select and copy the review request below.";
     }
   }
 
@@ -132,43 +132,42 @@ export function ReviewDialog({ documentId, prompt, handoffPrompt, chatgptPrompt,
         <button className="icon-button" onClick={onClose} aria-label="Close review options"><X size={18} /></button>
       </header>
       <div className="sharing-modal__body">
-        <p className="sharing-note">The review request grants access to this draft. You choose which edits to accept.</p>
+        <p className="sharing-note">ChatGPT and Claude use the connection you approve. You choose which edits to accept.</p>
         {!ready && <p role="status">{saveError ?? "Saving the draft…"} {saveError && <button className="button" onClick={onRetry}>Retry save</button>}</p>}
-        {ready && !handoffPrompt && <p role="status">{handoffError ?? "Preparing the review request…"}
+        {ready && !handoffPrompt && <p role="status">{handoffError ?? "Preparing the request for Grok Bot and Codex…"}
           {handoffError && <button className="button" onClick={onRenewHandoff}>Try again</button>}
         </p>}
         {ready && <div className="review-handoff">
           {reviewLaunchers(mobile).map((assistant) => {
-            const isChatgpt = assistant.id === "chatgpt-web";
-            const launchPrompt = isChatgpt ? chatgptPrompt : handoffPrompt;
-            return <a key={assistant.id} className="button" href={launchPrompt ? reviewLaunchUrl(assistant.id, launchPrompt) : undefined}
-              aria-disabled={launchPrompt ? undefined : true}
+            const href = reviewLaunchUrl(assistant.id, prompt, handoffPrompt);
+            return <a key={assistant.id} className="button" href={href}
+              aria-disabled={href ? undefined : true}
               target={assistant.web && !mobile ? "_blank" : undefined} rel={assistant.web ? "noreferrer" : undefined}
-              onClick={launchPrompt ? () => {
+              onClick={href ? () => {
                 if (!assistant.web) onChoose(assistant.id);
-                window.setTimeout(onRenewHandoff, 0);
+                if (reviewUsesCode(assistant.id)) window.setTimeout(onRenewHandoff, 0);
               } : undefined}>
               <AssistantLogo brand={assistant.brand} />
               <span>{assistant.name}
                 {assistant.id === "grok-bot" && <small className="review-handoff__detail">Primary Bot’s chat</small>}
-                {isChatgpt && <small className="review-handoff__detail">Select @Human Penned in chat</small>}
               </span>
               <ArrowUpRight className="review-handoff__arrow" size={15} aria-hidden="true" />
             </a>;
           })}
-          <button className="button" disabled={working || !handoffPrompt} onClick={() => void copy("request")}>
+          <button className="button" disabled={working} onClick={() => void copy("request")}>
             <span className="review-handoff__copy" aria-hidden="true">{copied === "request" ? <Check size={17} /> : <Clipboard size={17} />}</span>
             <span>Copy review request</span>
           </button>
         </div>}
         <details className="review-access">
-          <summary>Set up Human Penned in ChatGPT</summary>
-          <p className="sharing-note">In <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">ChatGPT Plugins</a>, create and install a custom MCP server called Human Penned with the address below. Choose <strong>No authentication</strong>. In the review chat, select the plugin from the <code>@</code> picker, then send the request.</p>
-          <div className="review-server-address"><code>{chatgptEndpoint}</code><button className="button" onClick={() => void copy("chatgpt-url")}>{copied === "chatgpt-url" ? "Copied" : "Copy ChatGPT address"}</button></div>
+          <summary>Set up ChatGPT or Claude</summary>
+          <p className="sharing-note"><a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">ChatGPT Plugins</a> can add Human Penned as a custom MCP server with OAuth using the address below. In Claude, <a href={claudeSetup.href} target="_blank" rel="noreferrer">add Human Penned</a>. When prompted to connect, choose the draft you want reviewed.</p>
+          <div className="review-server-address"><code>{endpoint}</code><button className="button" onClick={() => void copy("url")}>{copied === "url" ? "Copied" : "Copy server address"}</button></div>
         </details>
-        {(accessNotice || copied === "request") && <p className="sharing-note" role="status">
-          {accessNotice}{accessNotice && copied === "request" ? " " : ""}
+        {(accessNotice || copied === "request" || copied === "one-time-request") && <p className="sharing-note" role="status">
+          {accessNotice}{accessNotice && copied ? " " : ""}
           {copied === "request" && "Review request copied. Paste it into your assistant chat."}
+          {copied === "one-time-request" && "One-time request copied. Paste it into an assistant you trust."}
         </p>}
         {manual && <textarea readOnly value={manual} aria-label="Review request" onFocus={(event) => event.currentTarget.select()} />}
         <section className="review-access" aria-labelledby="review-access-heading">
@@ -198,9 +197,9 @@ export function ReviewDialog({ documentId, prompt, handoffPrompt, chatgptPrompt,
           })}
         </section>
         <details className="review-access">
-          <summary>Manual connector setup</summary>
-          <p className="sharing-note">For OAuth connectors, use the address below. In Muse Code, add it as a remote MCP server and sign in with <code>muse mcp login</code>.</p>
-          <div className="review-server-address"><code>{endpoint}</code><button className="button" onClick={() => void copy("url")}>{copied === "url" ? "Copied" : "Copy server address"}</button></div>
+          <summary>Other assistants</summary>
+          <p className="sharing-note">In Muse Code, add the same server address and run <code>muse mcp login</code>. For a new Grok Bot chat, copy a one-time request.</p>
+          <button className="button" disabled={working || !ready || !handoffPrompt} onClick={() => void copy("one-time-request")}>{copied === "one-time-request" ? "Copied" : "Copy one-time request"}</button>
         </details>
         {error && <p className="notice notice--error" role="alert">{error}</p>}
       </div>

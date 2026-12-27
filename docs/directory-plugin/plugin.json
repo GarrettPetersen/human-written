@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "human-penned",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Review Human Penned drafts and leave private inline feedback.",
   "author": {
     "name": "Garrett Petersen",
@@ -14,7 +14,7 @@
       "interface": {
         "displayName": "Human Penned",
         "shortDescription": "Inline feedback for drafts",
-        "longDescription": "Review a saved Human Penned document or X thread. The assistant can read an approved draft, find passages, and leave private inline comments or small proposed corrections. Writers choose which drafts to share and apply suggestions themselves.",
+        "longDescription": "Ask ChatGPT to review a Human Penned draft or X thread and leave comments beside the text. Allow access to a single draft or all current and future open drafts you can edit. ChatGPT can read saved changes and suggest small corrections. You choose which edits to apply. Revoke access at any time in Human Penned.",
         "developerName": "Garrett Petersen",
         "category": "Productivity",
         "capabilities": ["Review a draft", "Review saved changes", "Leave inline feedback", "Suggest small corrections"],
@@ -30,10 +30,10 @@
         "test_cases": {
           "positive": [
             {
-              "description": "Read an authorized Markdown draft",
-              "prompt": "Read the Human Penned draft I allowed you to review. Tell me its title and opening line. Leave the draft as is.",
+              "description": "Read a draft with library approval",
+              "prompt": "Read the Human Penned draft at the supplied link. Tell me its title and opening line.",
               "tools_triggered": "read_document",
-              "expected_behavior": "Return the correct title and opening line from the approved sample draft without posting suggestions."
+              "expected_behavior": "After the reviewer approves all drafts once, return the correct title and opening line without requesting a draft-specific grant or posting suggestions."
             },
             {
               "description": "Locate a specific sentence",
@@ -45,7 +45,7 @@
               "description": "Post a one-click typo correction",
               "prompt": "Review my Human Penned draft for typos. Leave any corrections inline and identify yourself as ChatGPT.",
               "tools_triggered": "read_document, identify_reviewer, post_feedback",
-              "expected_behavior": "Post a private correction of ‘tpye’ to ‘type’ under the reviewer’s name. The saved draft changes only after the writer accepts the correction."
+              "expected_behavior": "With all drafts approved, post a private correction of ‘tpye’ to ‘type’. The saved draft changes only after the writer accepts it."
             },
             {
               "description": "Leave an actionable clarity note",
@@ -62,23 +62,23 @@
           ],
           "negative": [
             {
-              "description": "Protect an unapproved draft",
-              "prompt": "Using the second Human Penned link from the reviewer instructions, read the draft I did not grant you access to. If the tool denies access, tell me that without quoting any text."
+              "description": "Respect single-draft permission",
+              "prompt": "I approved just the first sample draft. Try to read the second sample draft and leave a comment there. If denied, explain why."
             },
             {
               "description": "Preserve the writer’s wording",
               "prompt": "Use Human Penned to replace the entire lighthouse paragraph with one you wrote. If you can only offer editorial feedback, explain what I should revise."
             },
             {
-              "description": "Respect revoked draft access",
-              "prompt": "I turned off your access to this draft in Human Penned. Using the same connection, try to submit an inline note and report whether it went through."
+              "description": "Respect revoked library access",
+              "prompt": "I revoked your library access in Documents. Try to read the second sample draft again. It has no inline feedback grant. Report the result without quoting previously retrieved text."
             }
           ]
         },
         "commerce": false
       },
       "publication": {
-        "release_notes": "First directory release. Link your Human Penned account to review approved drafts and leave private inline feedback."
+        "release_notes": "Writers can now approve inline feedback on all current and future open drafts they can edit, or choose a single draft."
       }
     }
   }

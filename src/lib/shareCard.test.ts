@@ -14,9 +14,17 @@ describe("share cards", () => {
     expect(svg).toContain('width="1200" height="630"');
     expect(svg).toContain("A quieter kind of editor");
     expect(svg).toContain("A careful argument in my own words.");
-    expect(svg).toContain("Ada &amp; Bea");
+    expect(svg.match(/Ada &amp; Bea/gu)).toHaveLength(1);
     expect(svg).toContain(`<image href="${wordmark}"`);
     expect(svg).not.toContain("https://example.com");
+  });
+
+  it("omits a repeated Markdown heading but preserves the opening sentence", () => {
+    const card = { title: "The tide", ownerName: "Ada", kind: "document" as const, content: "# The tide\n\nThe tide turned." };
+    const svg = documentShareCardSvg(card, wordmark);
+    expect(svg.match(/The tide/g)).toHaveLength(2);
+    expect(svg).toContain(">The tide turned.</text>");
+    expect(documentShareCardSvg({ ...card, content: "The tide turned." }, wordmark)).toEqual(svg);
   });
 
   it("truncates unusually long titles within the card", () => {
@@ -34,13 +42,14 @@ describe("share cards", () => {
       content: JSON.stringify([{ id: "one", text: "First post." }]),
     }, wordmark);
     expect(svg).toContain('aria-label="𝕏"');
-    expect(svg).toContain("THREAD");
+    expect(svg).not.toContain("THREAD");
   });
 
   it("builds the generic product card", () => {
     const svg = productShareCardSvg(wordmark);
-    expect(svg).toContain("Writing assistance");
-    expect(svg).toContain("The final wording is always yours.");
+    expect(svg).toContain("The final wording");
+    expect(svg).toContain("is always yours.");
+    expect(svg).toContain("Markdown");
     expect(svg).toContain(`<image href="${wordmark}"`);
   });
 

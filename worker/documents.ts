@@ -6,7 +6,7 @@ import {
   restoredPasteRanges,
 } from "../src/lib/pasteRanges";
 import { injectSharedMetadata, sharedDescription } from "../src/lib/sharedMeta";
-import { documentShareCardSvg, SHARE_CARD_DESIGN_VERSION } from "../src/lib/shareCard";
+import { documentShareCardSvg, documentCardUrl } from "../src/lib/shareCard";
 import {
   evidencePayloadSha256,
   evidenceWriting,
@@ -964,7 +964,7 @@ export async function publicSharedPage(request: Request, env: AppEnv, token: str
     throw new Error(`The shared-page app shell returned ${shell.status}.`);
   }
   const canonicalUrl = `${new URL(request.url).origin}/shared/${encodeURIComponent(token)}`;
-  const cardUrl = `${canonicalUrl}/card/${document.revision}.png?v=${SHARE_CARD_DESIGN_VERSION}`;
+  const cardUrl = documentCardUrl(canonicalUrl, document.revision);
   const title = document.title.trim() || "Untitled";
   const html = injectSharedMetadata(await shell.text(), {
     title,

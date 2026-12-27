@@ -1,6 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 import type { AppEnv } from "./types";
 
+type RoomEvent = { type: "revision"; revision: number; authorName: string }
+  | { type: "feedback" }
+  | { type: "reviewing"; revision: number; updatedAt: string };
+
 export class DocumentRoom extends DurableObject<AppEnv> {
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -17,11 +21,12 @@ export class DocumentRoom extends DurableObject<AppEnv> {
     this.broadcast({ type: "revision", revision, authorName });
   }
 
-  async broadcastFeedback(userId: string): Promise<void> {
-    this.broadcast({ type: "feedback" }, `review:${userId}`);
+  async broadcastFeedback(userId: string, reviewingRevision?: number): Promise<void> {
+    this.broadcast(reviewingRevision === undefined ? { type: "feedback" } :
+      { type: "reviewing", revision: reviewingRevision, updatedAt: new Date().toISOString() }, `review:${userId}`);
   }
 
-  private broadcast(event: { type: "revision"; revision: number; authorName: string } | { type: "feedback" }, tag?: string): void {
+  private broadcast(event: RoomEvent, tag?: string): void {
     const message = JSON.stringify(event);
     for (const socket of this.ctx.getWebSockets(tag)) {
       try {

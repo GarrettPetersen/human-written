@@ -1,4 +1,4 @@
-import type { AssistantSuggestion } from "../src/types";
+import type { AssistantSuggestion, ReviewActivity } from "../src/types";
 import { accessibleDocument } from "./documents";
 import { HttpError, json, readJson } from "./http";
 import type { AppEnv } from "./types";
@@ -33,7 +33,11 @@ export async function listSuggestions(env: AppEnv, userId: string, documentId: s
     position_x, position_y, collapsed, created_at, updated_at
     FROM review_suggestions WHERE document_id = ? AND user_id = ? AND status = 'open'
     ORDER BY created_at ASC, id ASC`).bind(documentId, userId).all<SuggestionRow>();
-  return json({ suggestions: results.map((row): AssistantSuggestion => ({
+  const activity = await env.DB.prepare(`SELECT revision, updated_at AS updatedAt, posted
+    FROM review_activity a JOIN review_connections c ON a.connection_id = c.id
+    WHERE a.document_id = ? AND c.user_id = ? AND a.updated_at IS NOT NULL
+    ORDER BY a.updated_at DESC LIMIT 1`).bind(documentId, userId).first<ReviewActivity>();
+  return json({ activity, suggestions: results.map((row): AssistantSuggestion => ({
     id: row.id, category: row.category, quote: row.quote, occurrence: row.occurrence,
     from: row.from_offset, to: row.to_offset, blockId: row.block_id,
     anchor: row.context_before === null || row.context_after === null

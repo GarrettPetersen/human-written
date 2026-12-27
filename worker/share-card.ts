@@ -1,7 +1,6 @@
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import resvgWasm from "@resvg/resvg-wasm/index_bg.wasm?module";
 import atkinsonRegularUrl from "@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2?url";
-import atkinsonBoldUrl from "@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2?url";
 import { productShareCardSvg } from "../src/lib/shareCard";
 import type { AppEnv } from "./types";
 
@@ -57,7 +56,6 @@ export async function shareCardResponse(
 function loadFonts(request: Request, env: AppEnv): Promise<Uint8Array[]> {
   fontsPromise ??= Promise.all([
     loadFont(atkinsonRegularUrl, request, env),
-    loadFont(atkinsonBoldUrl, request, env),
   ]).catch((error) => {
     fontsPromise = null;
     throw error;

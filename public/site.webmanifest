@@ -1,7 +1,7 @@
 {
   "name": "Human Penned",
   "short_name": "Human Penned",
-  "description": "A quiet writing space that helps without taking over your voice.",
+  "description": "Write in Markdown. Get comments from ChatGPT or Claude in the margins and keep a record of how you wrote your draft.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

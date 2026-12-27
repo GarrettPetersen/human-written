@@ -215,7 +215,9 @@ export function FloatingMenu({ children, onOpenChange }: { children: ReactNode; 
             <button onClick={() => changeOpen(false)} aria-label="Collapse menu"><X size={16} /></button>
           </div>
           <div className="floating__content">
-            <div className="floating__items" ref={panel}>{children}</div>
+            <div className="floating__items" ref={panel} onClick={event => {
+              if (event.target instanceof Element && event.target.closest("[data-close-menu]")) changeOpen(false);
+            }}>{children}</div>
           </div>
         </div>
         <button

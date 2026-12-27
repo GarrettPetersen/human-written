@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 
+import type { ReviewActivity } from "../types";
+
 export type RevisionNotice = {
   revision: number;
   authorName: string;
@@ -9,7 +11,7 @@ export function useRevisionStream(
   path: string | null,
   onRevision: (notice: RevisionNotice) => void,
   onCheck: () => void,
-  onFeedback?: () => void,
+  onFeedback?: (started?: ReviewActivity) => void,
 ): void {
   const revisionRef = useRef(onRevision);
   const checkRef = useRef(onCheck);
@@ -56,16 +58,16 @@ export function useRevisionStream(
         } catch {
           return;
         }
-        if (value && typeof value === "object" && (value as { type?: unknown }).type === "feedback") {
+        if (!value || typeof value !== "object" || !("type" in value)) return;
+        if (value.type === "feedback") {
           feedbackRef.current?.();
-        } else if (
-          value &&
-          typeof value === "object" &&
-          (value as { type?: unknown }).type === "revision" &&
-          Number.isInteger((value as { revision?: unknown }).revision) &&
-          typeof (value as { authorName?: unknown }).authorName === "string"
-        ) {
-          revisionRef.current(value as RevisionNotice);
+          return;
+        }
+        if (!("revision" in value) || typeof value.revision !== "number" || !Number.isInteger(value.revision)) return;
+        if (value.type === "reviewing" && "updatedAt" in value && typeof value.updatedAt === "string") {
+          feedbackRef.current?.({ revision: value.revision, updatedAt: value.updatedAt, posted: null });
+        } else if (value.type === "revision" && "authorName" in value && typeof value.authorName === "string") {
+          revisionRef.current({ revision: value.revision, authorName: value.authorName });
         }
       });
       next.addEventListener("close", () => {

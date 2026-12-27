@@ -1,6 +1,8 @@
 import type {
   AssistantSuggestion,
+  ReviewActivity,
   ReviewConnection,
+  ReviewConnectionLabel,
   CollaboratorRole,
   DocumentKind,
   DocumentRecord,
@@ -111,10 +113,15 @@ export const api = {
     request<{ document: PublicDocument }>(
       `/api/shared/${encodeURIComponent(token)}${includeProvenance ? "?provenance=1" : ""}`,
     ),
-  feedback: (id: string) => request<{ suggestions: AssistantSuggestion[] }>(`/api/documents/${id}/feedback`),
+  feedback: (id: string) => request<{ suggestions: AssistantSuggestion[]; activity: ReviewActivity | null }>(`/api/documents/${id}/feedback`),
   issueReviewHandoff: (id: string, signal: AbortSignal) =>
     request<{ code: string; validForMs: number }>(`/api/documents/${id}/review-handoff`, { method: "POST", signal }),
   reviewAccess: (id: string) => request<{ connections: ReviewConnection[] }>(`/api/documents/${id}/review-access`),
+  libraryReviewAccess: () => request<{ connections: ReviewConnectionLabel[] }>("/api/review-library-access"),
+  revokeLibraryReviewAccess: (connectionId: string) =>
+    request<{ connections: ReviewConnectionLabel[] }>("/api/review-library-access", {
+      method: "DELETE", body: JSON.stringify({ connectionId }),
+    }),
   setReviewAccess: (id: string, connectionId: string, allowed: boolean) =>
     request<{ connections: ReviewConnection[] }>(`/api/documents/${id}/review-access`, {
       method: "PATCH", body: JSON.stringify({ connectionId, allowed }),

@@ -9,26 +9,27 @@ const pages = new Map([
     content: `<p>Human Penned is operated by Garrett Petersen. Email ${contact} for help, privacy requests, or security reports.</p>
       <h2>Review a draft with an assistant</h2>
       <ol>
-        <li>Open your draft and choose <strong>Review with</strong> from the feather menu.</li>
-        <li>Connect Human Penned in ChatGPT or Claude. In the Human Penned approval screen, select the draft you want to share.</li>
-        <li>Open the assistant from the review menu and send the prepared request. If the assistant cannot see the review tools, enable its Human Penned connector in the chat.</li>
+        <li>Open the feather menu in your draft and choose <strong>Get feedback</strong>.</li>
+        <li>Connect ChatGPT or choose <strong>Other assistants</strong>. Approve one draft or, if offered, all current and future drafts you can edit.</li>
+        <li>Return to the draft and open your assistant. Send the prepared request in chat. If the tools are missing, enable Human Penned in that chat.</li>
       </ol>
-      <p>Review comments appear in the editor. You decide which corrections to apply. To stop an assistant from reading or commenting on the draft, open <strong>Review with</strong> and select <strong>Disable access</strong> for that connection.</p>
+      <p>Next time, choose your assistant directly from the feather menu. Choose <strong>View first</strong> to jump to the first suggestion. Only you can apply corrections.</p>
+      <p>For one draft, choose <strong>Manage access</strong> in the review dialog. For all drafts, open <strong>Documents</strong> and choose <strong>Revoke library access</strong>.</p>
       <p>When reporting a problem, include the assistant and the error message. Keep sign-in credentials and draft contents private.</p>`,
   }],
   ["/privacy", {
     title: "Privacy policy",
     content: `<p>Effective December 2, 2026. Garrett Petersen operates Human Penned and handles privacy requests at ${contact}.</p>
       <h2>What we collect and why</h2>
-      <p>When you sign in with Google, we receive an account identifier, your email address, your display name, and your profile image URL, when available. We use them to manage sign-in, identify your account, and enable collaboration. A session cookie keeps you signed in. Your browser stores preferences such as your theme, menu position, and spelling dictionary.</p>
+      <p>When you sign in with Google, we receive an account identifier, your email address, your display name, and your profile image URL, when available. We use them to manage sign-in, identify your account, and enable collaboration. A session cookie keeps you signed in. Your browser stores preferences such as your theme, menu position, preferred assistant, and spelling dictionary.</p>
       <p>We store your documents, document titles, writing history, and sharing settings to save and sync your work. Writing history includes edits, when they occurred, and how text was entered, such as typing, pasting, or accepting a correction. We store assistant connection details, draft permissions, and feedback so you can review and manage suggestions.</p>
       <h2>When data is shared</h2>
       <p>Cloudflare hosts Human Penned and processes requests to operate and protect the service. Google handles sign-in. Collaborators can see the content their permissions allow. If you enable a public link, anyone who has it can view the shared draft, and services that render link previews can retrieve its preview.</p>
-      <p>When you allow an assistant to review a draft, its provider, such as OpenAI or Anthropic, can receive the draft text and relevant changes requested by the review tools. It can send feedback back to Human Penned. Your assistant provider’s settings and privacy policy govern its copy of that data.</p>
+      <p>Opening a review request sends the draft title and private link to the assistant you choose. With your permission, the provider can read the draft and saved changes and post private feedback. If you approve all drafts, this applies to every open draft you can edit, including future drafts. The provider’s settings and privacy policy govern its copy of that data.</p>
       <p>Evidence packages contain your writing history. You choose whether to send the exported file to someone. Human Penned keeps a verification record with hashes and document metadata, including its title. Anyone with the verification ID can retrieve that record.</p>
       <h2>Retention and controls</h2>
       <p>Human Penned sign-in sessions expire after 30 days. Saved drafts, archived drafts, writing history, and review feedback do not expire automatically. Evidence verification records remain available for historical exports. If you opt into crash reporting, reports are eligible for deletion after 30 days and are cleaned up when new reports are processed. Crash reports contain diagnostic details such as code locations and coarse browser information, without draft text.</p>
-      <p>You can turn off public sharing, remove collaborators, revoke an assistant’s draft access, and turn off crash reporting. For access, correction, deletion, or other privacy requests, email ${contact}. We may ask for information to verify the request. For copies previously shared with an assistant or other recipient, use that recipient’s controls.</p>`,
+      <p>You can turn off public sharing, remove collaborators, revoke assistant access, and turn off crash reporting. For access, correction, deletion, or other privacy requests, email ${contact}. We may ask for information to verify the request. For copies previously shared with an assistant or other recipient, use that recipient’s controls.</p>`,
   }],
   ["/terms", {
     title: "Terms of service",

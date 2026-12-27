@@ -44,7 +44,7 @@ The production Worker, D1 database, static assets, and custom domain are configu
 
 ## Share cards
 
-Ordinary app routes use the generic 1200×630 product card at `/share-card.png`. A public document page points crawlers to `/shared/:token/card/:revision.png`, which renders the current title, writer, plain-text excerpt, and Human Penned wordmark on demand. Images are not stored; the route checks that link sharing is still enabled and permits a short five-minute cache. Copied share links carry the document revision so social platforms revisit changed documents, while the card-design query version invalidates old image renders.
+Ordinary app routes use the generic 1200×630 product card at `/share-card.png`. A public document page points crawlers to `/shared/:token/card/:revision.png`, which renders the current title, writer, plain-text excerpt, and Human Penned wordmark on demand. Images are not stored; the route checks that link sharing is still enabled and permits a short five-minute cache. Copied links open the live document. The image URL includes the saved revision and a design version. The sharing dialog displays that image.
 
 ## Crash telemetry
 
@@ -62,11 +62,13 @@ The verifier reports the final text as typed, externally pasted inside quotation
 
 ## Review with your own assistant
 
-In the feather menu, choose **Review with…**. The assistant links pass the review request to the selected app. On phones and tablets, **ChatGPT** and **Claude** use app links that can open the installed app or continue in the browser. **Grok Bot** opens your primary Bot’s existing chat and prefills an empty message box. For a separate Grok Bot conversation, use **Other assistants → Copy one-time request** and paste it into the new Bot’s chat.
+Choose **Get feedback…** in the feather menu. Connect ChatGPT or expand **Other assistants** for Claude, Codex, Grok Bot and custom connections. Approve one draft or, when offered, all current and future open drafts you can edit. Return to Human Penned and open the assistant. Send the prepared request in chat. The next time, choose **Review with ChatGPT** or your preferred assistant directly in the feather menu.
 
-ChatGPT and Claude use the OAuth connector at `https://humanpenned.com/mcp`. Use **Set up ChatGPT or Claude** in the feather menu and choose a draft when prompted. Review requests for those apps and the **Copy review request** button contain a private document link. The connector handles credentials separately. Enable Human Penned in the chat if the assistant cannot find its tools.
+The editor remembers the preferred app on this device. It checks your saved Human Penned permissions when you return. An OAuth client’s registered name helps match the launcher, but only an explicit grant can authorize access. The editor cannot check which tools are enabled inside a particular chat. Review requests include the draft title and private URL.
 
-The direct Grok Bot and Codex requests also include a one-use code. Assistants with HTTP or terminal tools can redeem the code and use MCP directly. Either type of connection can review a permitted draft on follow-ups until you choose **Disable access**. Muse Code can use the OAuth server address from the same menu.
+**Manage access** controls individual drafts. **Documents → Revoke library access** removes a library grant. Reconnecting the same OAuth client replaces its previous selection. The published ChatGPT plugin must request `draft:review-all` for the all-drafts option to appear. Old clients requesting only `draft:review` keep single-draft consent.
+
+Grok Bot and Codex requests include a one-use code for assistants with terminal network access. Grok Bot opens the primary bot’s chat. For another terminal assistant, use **Other assistants → Advanced setup → Copy one-time review request**. The MCP server address for Muse Code is also there. For an existing connected chat, use **Copy review request**.
 
 The assistant can read and search the saved draft, review changes since its last pass, and leave inline comments or small proposed corrections. Select an assistant’s name on an inline comment to see its access settings for the draft. Only the writer can accept a correction. The save records its AI-assisted provenance and updates the suggestion together. See [the review tool contract](docs/assistant-boundary.md).
 

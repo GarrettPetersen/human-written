@@ -8,8 +8,11 @@
         "com.openai": {
           "auth": {
             "type": "oauth",
+            "authorizationUrl": "https://humanpenned.com/authorize",
+            "tokenUrl": "https://humanpenned.com/oauth/token",
+            "registrationUrl": "https://humanpenned.com/oauth/register",
             "client": { "mode": "dcr" },
-            "baseScopes": ["draft:review"]
+            "baseScopes": ["draft:review", "draft:review-all"]
           }
         }
       }

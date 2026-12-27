@@ -6,7 +6,9 @@ Direct requests for assistants such as Grok Bot and Codex may include a code val
 
 For connector clients without outbound HTTP or terminal tools, add `/mcp/review` as a custom MCP server with no connector-level authentication. Discovering its tools is public. `redeem_review_code` exchanges the same one-use code for draft access, and all other tools require the returned `access_token` argument. Keep that token within tool calls.
 
-Assistants that require OAuth can use `/mcp`. The writer grants those connections access per draft. Clients can read and leave private feedback for the signed-in writer. Public links, view-only collaborators, and archived drafts do not grant MCP access.
+OAuth clients using `draft:review` can read and leave private feedback on drafts the writer enables. With `draft:review-all`, writers can grant the same permission on all current and future open drafts they can edit. Manage library access in **Documents** and individual grants in **Manage access**. A new consent replaces earlier grants for that client. Public links, view-only collaborators, and archived drafts do not grant MCP access.
+
+For a review request, start with `read_changes` and finish with `post_feedback`, including an empty array when appropriate. The editor displays the review state for the saved revision, and the writer can jump to the first open suggestion. A simple document lookup does not start a review.
 
 - `identify_reviewer` records the assistant’s user-visible name for its own authorized connection. The feather menu also shows the registered connector name when it differs. New comments use the display name, and previous comments retain their original attribution.
 - `read_document` returns the saved revision and pages of Markdown or X post text. Offsets are UTF-16. Follow the pagination fields when present.

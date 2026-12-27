@@ -67,42 +67,51 @@ try {
   assert.equal(metadata.resource, `${origin}/mcp`);
   const issuer = await (await expectStatus(await call("/.well-known/oauth-authorization-server"), 200)).json();
   assert.equal(issuer.client_id_metadata_document_supported, true);
+  assert.ok(issuer.scopes_supported.includes("draft:review-all"));
 
   const redirect = "http://127.0.0.1:4141/callback";
-  const client = await (await expectStatus(await call("/oauth/register", {
-    method: "POST", headers: jsonHeaders, body: JSON.stringify({ client_name: "Review test client",
+  const register = async (name) => (await expectStatus(await call("/oauth/register", {
+    method: "POST", headers: jsonHeaders, body: JSON.stringify({ client_name: name,
       redirect_uris: [redirect], response_types: ["code"], grant_types: ["authorization_code", "refresh_token"],
       token_endpoint_auth_method: "none" }),
   }), 201)).json();
-  function authorizationPath(verifier) {
-    const parameters = new URLSearchParams({ client_id: client.client_id, redirect_uri: redirect, response_type: "code",
-      scope: "draft:review", state: "review-test", code_challenge: digest(verifier), code_challenge_method: "S256", resource: `${origin}/mcp` });
+  const client = await register("Review test client");
+  function authorizationPath(verifier, oauthClient = client, scope = "draft:review") {
+    const parameters = new URLSearchParams({ client_id: oauthClient.client_id, redirect_uri: redirect, response_type: "code",
+      scope, state: "review-test", code_challenge: digest(verifier), code_challenge_method: "S256", resource: `${origin}/mcp` });
     return `/authorize?${parameters}`;
   }
   const signIn = await expectStatus(await call(authorizationPath(randomUUID() + randomUUID()), { redirect: "manual" }), 302);
   assert.match(signIn.headers.get("location"), /\/api\/auth\/google\/start\?return=/);
-  async function authorizeDraft(cookie, document, allowedTitle, hiddenTitle) {
+  async function startConsent(cookie, oauthClient = client, scope) {
     const verifier = randomUUID() + randomUUID();
-    const consent = await expectStatus(await call(authorizationPath(verifier), { headers: { cookie } }), 200);
+    const consent = await expectStatus(await call(authorizationPath(verifier, oauthClient, scope), { headers: { cookie } }), 200);
     assert.equal(consent.headers.get("referrer-policy"), "strict-origin");
     const form = await consent.text();
+    const handle = form.match(/name="handle" value="([^"]+)"/)[1];
+    const consentCookies = [cookie, ...consent.headers.getSetCookie().map((value) => value.split(";")[0])].join("; ");
+    const approve = (fields, source = origin) => call("/authorize", {
+      method: "POST", redirect: "manual", headers: { origin: source, cookie: consentCookies },
+      body: new URLSearchParams({ handle, ...fields }),
+    });
+    async function exchange(fields) {
+      const approval = await expectStatus(await approve(fields), 303);
+      const callback = new URL(approval.headers.get("location"));
+      assert.equal(callback.searchParams.get("state"), "review-test");
+      return (await expectStatus(await call("/oauth/token", {
+        method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: callback.searchParams.get("code"),
+          code_verifier: verifier, client_id: oauthClient.client_id, redirect_uri: redirect, resource: `${origin}/mcp` }),
+      }), 200)).json();
+    }
+    return { form, approve, exchange };
+  }
+  async function authorizeDraft(cookie, document, allowedTitle, hiddenTitle) {
+    const { form, approve, exchange } = await startConsent(cookie);
     assert.match(form, /Review test client/);
     assert.ok(form.includes(`name="document" value="${document}" aria-label="Allow review of ${allowedTitle}"`));
     assert.ok(!form.includes(`aria-label="Allow review of ${hiddenTitle}"`));
-    const handle = form.match(/name="handle" value="([^"]+)"/)[1];
-    const consentCookies = [cookie, ...consent.headers.getSetCookie().map((value) => value.split(";")[0])].join("; ");
-    const consentPost = (source) => call("/authorize", {
-      method: "POST", redirect: "manual", headers: { origin: source, cookie: consentCookies },
-      body: new URLSearchParams({ handle, document }),
-    });
-    await expectStatus(await consentPost("null"), 403);
-    const approval = await expectStatus(await consentPost(origin), 303);
-    const callback = new URL(approval.headers.get("location"));
-    assert.equal(callback.searchParams.get("state"), "review-test");
-    return (await expectStatus(await call("/oauth/token", {
-      method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: callback.searchParams.get("code"),
-        code_verifier: verifier, client_id: client.client_id, redirect_uri: redirect, resource: `${origin}/mcp` }),
-    }), 200)).json();
+    await expectStatus(await approve({ document }, "null"), 403);
+    return exchange({ document });
   }
   let token = await authorizeDraft(sessions.owner, draft, "Review test", "The lighthouse");
 
@@ -177,7 +186,7 @@ try {
   }
   const [connection] = await readAccess();
   const authorConnectionId = connection.id;
-  assert.deepEqual(connection, { id: authorConnectionId, label: "Review test client", clientLabel: "Review test client", allowed: true, oneClick: false });
+  assert.deepEqual(connection, { id: authorConnectionId, label: "Review test client", clientLabel: "Review test client", allowed: true, oneClick: false, reviewsLibrary: false });
   assert.ok((await tool("identify_reviewer", { document_url: `${origin}/documents/${another}`, display_name: "Other bot" })).isError);
   assert.ok((await tool("identify_reviewer", { display_name: " \n " })).isError);
   assert.ok((await tool("identify_reviewer", { display_name: "Review\nBot" })).isError);
@@ -206,10 +215,16 @@ try {
     headers: { cookie: sessions.owner, upgrade: "websocket" },
   }), 101)).webSocket;
   editorSocket.accept();
-  const live = new Promise((resolve, reject) => {
+  const nextNotice = () => new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Feedback did not reach the open editor.")), 3000);
     editorSocket.addEventListener("message", (event) => { clearTimeout(timer); resolve(JSON.parse(event.data)); }, { once: true });
   });
+  const started = nextNotice();
+  await tool("read_changes");
+  const progress = await started;
+  assert.equal(progress.type, "reviewing");
+  assert.equal(progress.revision, 2);
+  const live = nextNotice();
   const suggestion = { category: "typo", quote: "tpye", from: 7, explanation: "Correct the transposed letters.", replacement: "type" };
   assert.ok((await tool("post_feedback", { revision: 1, suggestions: [suggestion] })).isError);
   assert.ok((await tool("post_feedback", { revision: 2, suggestions: [{ ...suggestion, replacement: "write the entire thing" }] })).isError);
@@ -221,6 +236,7 @@ try {
   assert.equal((await tool("identify_reviewer", { display_name: newName })).structuredContent.display_name, newName);
   const feedbackPath = `/api/documents/${draft}/feedback`;
   const feedback = await (await expectStatus(await call(feedbackPath, { headers: { cookie: sessions.owner } }), 200)).json();
+  assert.equal(feedback.activity.posted, 1);
   assert.equal(feedback.suggestions.length, 1);
   assert.equal(feedback.suggestions[0].replacement, "type");
   assert.equal(feedback.suggestions[0].reviewer, displayName);
@@ -239,8 +255,13 @@ try {
   assert.match((await tool("read_changes")).structuredContent.changes, /inserted 4 characters "type"/);
   const reread = await tool("read_document");
   assert.equal(reread.structuredContent.text, initialText.replace("tpye", "type"));
+  const emptyNotice = nextNotice();
   assert.equal((await tool("post_feedback", { revision: reread.structuredContent.revision, suggestions: [] })).structuredContent.posted, 0);
+  assert.equal((await emptyNotice).type, "feedback");
 
+  const completed = await (await call(feedbackPath, { headers: { cookie: sessions.owner } })).json();
+  assert.equal(completed.activity.posted, 0);
+  assert.equal(completed.activity.revision, reread.structuredContent.revision);
   const duplicateLabelId = randomUUID();
   await db.prepare("INSERT INTO review_connections (id, user_id, client_id, label, reviewer_name) VALUES (?, ?, ?, ?, ?)")
     .bind(duplicateLabelId, owner, randomUUID(), "Review test client", newName).run();
@@ -367,8 +388,101 @@ try {
   const webConnection = (await readAccess()).find(({ label }) => label === "Web connector");
   await setAccess(draft, false, webConnection.id);
   assert.ok((await connectorTool("read_document", connectorDraft)).isError);
+
+  const libraryScopes = "draft:review draft:review-all";
+  const libraryClient = await register("Library test client");
+  const forgedApproval = await startConsent(sessions.owner, libraryClient);
+  assert.doesNotMatch(forgedApproval.form, /Allow feedback on all my drafts/);
+  await expectStatus(await forgedApproval.approve({ allow_library: "1" }), 400);
+
+  const individualClient = await register("Individual test client");
+  const individualConsent = await startConsent(sessions.owner, individualClient, libraryScopes);
+  const broadOption = individualConsent.form.indexOf("Allow feedback on all my drafts");
+  assert.ok(broadOption >= 0 && broadOption < individualConsent.form.indexOf("Allow review of Review test"));
+  const individualToken = await individualConsent.exchange({ document: draft });
+  assert.equal(individualToken.scope, "draft:review");
+  const withToken = (accessToken, name, document, args = {}) => rpc("tools/call", {
+    name, arguments: { document_url: `${origin}/documents/${document}`, ...args },
+  }, accessToken);
+  assert.equal((await withToken(individualToken.access_token, "read_document", draft)).structuredContent.text, revisedText);
+  assert.ok((await withToken(individualToken.access_token, "read_document", another)).isError);
+
+  const libraryConsent = await startConsent(sessions.owner, libraryClient, libraryScopes);
+  const libraryToken = await libraryConsent.exchange({ allow_library: "1" });
+  assert.deepEqual(libraryToken.scope.split(" ").sort(), ["draft:review", "draft:review-all"]);
+  const libraryTool = (name, document, args = {}) => withToken(libraryToken.access_token, name, document, args);
+  assert.equal((await libraryTool("read_document", draft)).structuredContent.text, revisedText);
+  assert.equal((await libraryTool("search_document", another, { query: "tpye" })).structuredContent.matches.length, 1);
+  assert.equal((await libraryTool("read_changes", another)).structuredContent.first_review, true);
+  const activity = async () => (await (await call(`/api/documents/${another}/feedback`, { headers: { cookie: sessions.owner } })).json()).activity;
+  assert.equal(await activity(), null);
+  assert.equal((await libraryTool("post_feedback", another, { revision: 2, suggestions: [suggestion] })).structuredContent.posted, 1);
+  assert.equal((await activity()).posted, 1);
+  assert.equal((await libraryTool("read_changes", another)).structuredContent.first_review, false);
+  assert.equal((await libraryTool("post_feedback", another, { revision: 2, suggestions: [] })).structuredContent.posted, 0);
+  assert.equal((await activity()).posted, 0);
+  assert.ok((await libraryTool("read_document", demoDraft)).isError);
+
+  async function createDraft(cookie, title) {
+    return (await expectStatus(await call("/api/documents", {
+      method: "POST", headers: { ...jsonHeaders, cookie }, body: JSON.stringify({ kind: "document", title }),
+    }), 201)).json();
+  }
+  const future = await createDraft(sessions.owner, "A draft created after consent");
+  assert.equal((await libraryTool("read_document", future.id)).structuredContent.title, future.title);
+  const shared = await createDraft(sessions.viewer, "A draft in another account");
+  assert.ok((await libraryTool("read_document", shared.id)).isError);
+  await db.prepare(`INSERT INTO document_members (document_id, user_id, role, invited_by, created_at, updated_at)
+    VALUES (?, ?, 'viewer', ?, ?, ?)`).bind(shared.id, owner, viewer, now, now).run();
+  assert.ok((await libraryTool("read_document", shared.id)).isError);
+  await db.prepare("UPDATE document_members SET role = 'editor' WHERE document_id = ? AND user_id = ?").bind(shared.id, owner).run();
+  assert.equal((await libraryTool("read_document", shared.id)).structuredContent.title, shared.title);
+  await db.prepare("DELETE FROM document_members WHERE document_id = ? AND user_id = ?").bind(shared.id, owner).run();
+  assert.ok((await libraryTool("read_document", shared.id)).isError);
+  await expectStatus(await call(`/api/documents/${future.id}/archive`, {
+    method: "POST", headers: { ...jsonHeaders, cookie: sessions.owner }, body: JSON.stringify({ archived: true }),
+  }), 200);
+  assert.ok((await libraryTool("read_document", future.id)).isError);
+
+  const libraryAccessPath = "/api/review-library-access";
+  await expectStatus(await call(libraryAccessPath), 401);
+  const listing = await (await expectStatus(await call(libraryAccessPath, { headers: { cookie: sessions.owner } }), 200)).json();
+  assert.equal(listing.connections.length, 1);
+  const [libraryConnection] = listing.connections;
+  assert.equal(libraryConnection.label, "Library test client");
+  assert.equal((await readAccess()).find(({ id }) => id === libraryConnection.id).reviewsLibrary, true);
+  assert.equal((await readAccess()).find(({ id }) => id === libraryConnection.id).allowed, true);
+  assert.equal((await libraryTool("identify_reviewer", another, { display_name: "My reviewer" })).structuredContent.display_name, "My reviewer");
+  await expectStatus(await call(accessPath, { method: "PATCH", headers: { ...jsonHeaders, cookie: sessions.owner, origin },
+    body: JSON.stringify({ connectionId: libraryConnection.id, allowed: true }) }), 409);
+  assert.equal((await libraryTool("post_feedback", another, { revision: 2, suggestions: [] })).structuredContent.posted, 0);
+  const revokeLibrary = (cookie, source = origin) => call(libraryAccessPath, {
+    method: "DELETE", headers: { ...jsonHeaders, cookie, origin: source }, body: JSON.stringify({ connectionId: libraryConnection.id }),
+  });
+  await expectStatus(await revokeLibrary(sessions.owner, "https://another.test"), 403);
+  await expectStatus(await revokeLibrary(sessions.viewer), 200);
+  assert.equal((await libraryTool("read_document", draft)).structuredContent.text, revisedText);
+  const revoked = await (await expectStatus(await revokeLibrary(sessions.owner), 200)).json();
+  assert.deepEqual(revoked.connections, []);
+  assert.ok((await libraryTool("read_document", draft)).isError);
+  assert.ok((await libraryTool("read_document", another)).isError);
+  assert.ok((await libraryTool("post_feedback", another, { revision: 2, suggestions: [] })).isError);
+  await setAccess(another, true, libraryConnection.id);
+  assert.equal((await libraryTool("read_document", another)).structuredContent.title, "Other private draft");
+  assert.ok((await libraryTool("read_document", draft)).isError);
+  const replacementConsent = await startConsent(sessions.owner, libraryClient, libraryScopes);
+  const replacementToken = await replacementConsent.exchange({ allow_library: "1" });
+  await expectStatus(await call("/mcp", { method: "POST", headers: { ...jsonHeaders,
+    authorization: `Bearer ${libraryToken.access_token}` } }), 401);
+  assert.equal((await withToken(replacementToken.access_token, "read_document", another)).structuredContent.title, "Other private draft");
+
+  const narrowConsent = await startConsent(sessions.owner, libraryClient, libraryScopes);
+  const narrowToken = await narrowConsent.exchange({ document: draft });
+  assert.ok((await withToken(narrowToken.access_token, "read_document", another)).isError);
+  assert.equal((await withToken(narrowToken.access_token, "read_document", draft)).structuredContent.text, revisedText);
+
   editorSocket.close();
-  console.log("Passed OAuth, HTTP and connector review-code redemption, draft isolation, feedback, AI provenance, follow-ups and revocation checks.");
+  console.log("Passed OAuth, review-code redemption, library review, document isolation, feedback, AI provenance, follow-ups and revocation checks.");
 } finally {
   await worker.dispose();
 }

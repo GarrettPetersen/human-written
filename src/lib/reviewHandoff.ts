@@ -1,3 +1,5 @@
+import type { ReviewConnection } from "../types";
+
 export const directAssistants = [
   { id: "grok-bot", name: "Grok Bot", brand: "grok-bot", desktopOnly: false },
   { id: "codex", name: "Codex", brand: "codex", desktopOnly: true },
@@ -9,8 +11,6 @@ const webAssistants = [
   { id: "chatgpt-web", name: "ChatGPT Web", mobileName: "ChatGPT", brand: "chatgpt" },
 ] as const;
 
-export type DirectAssistant = (typeof directAssistants)[number]["id"];
-type WebAssistant = (typeof webAssistants)[number]["id"];
 export type AssistantBrand = (typeof directAssistants | typeof webAssistants)[number]["brand"];
 export const terminalReviewCredentialPath = "~/.human-penned/reviews/<SHA-256(code)>";
 
@@ -35,7 +35,23 @@ export function reviewLaunchers(mobile: boolean) {
   ];
 }
 
-export function reviewUsesCode(assistant: DirectAssistant | WebAssistant): boolean {
+export type ReviewLauncher = ReturnType<typeof reviewLaunchers>[number];
+export type AssistantId = ReviewLauncher["id"];
+
+export function matchingConnections(launcher: ReviewLauncher, connections: ReviewConnection[]) {
+  // Client names are display hints only. Never grant access based on a name.
+  const client = launcher.brand === "chatgpt" ? /\b(chatgpt|openai)\b/i : /\b(claude|anthropic)\b/i;
+  return reviewUsesCode(launcher.id) ? [] : connections.filter(c => !c.oneClick && client.test(c.clientLabel));
+}
+
+export function preferredReviewer(mobile: boolean, stored: string | null, connections: ReviewConnection[]) {
+  const launchers = reviewLaunchers(mobile);
+  return launchers.find(a => a.id === stored)
+    ?? launchers.find(a => a.web && matchingConnections(a, connections).some(c => c.allowed))
+    ?? launchers.find(a => a.web && matchingConnections(a, connections).length > 0);
+}
+
+export function reviewUsesCode(assistant: AssistantId): boolean {
   return assistant === "grok-bot" || assistant === "codex";
 }
 
@@ -43,17 +59,20 @@ export function reviewRequest(origin: string, documentId: string, documentTitle:
   const draft = new URL(`/documents/${encodeURIComponent(documentId)}`, origin);
   const server = new URL("/mcp", origin);
   const title = documentTitle.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]+/gu, " ").trim() || "Untitled";
-  const access = code
-    ? `Reuse the private access_token on follow-ups. Shell: check ${terminalReviewCredentialPath} first; save it there (0600) before exiting. Use connected MCP first. Otherwise redeem this code once: ${code}. Call redeem_review_code or POST {"code":"…"} to ${new URL("/api/review/redeem", origin).href}; use its token as Bearer on ${server.href}.`
-    : `Use the connected Human Penned integration at ${server.href}. If the tools are missing, ask me to enable Human Penned in this chat. If draft access is denied, ask me to allow this draft in Human Penned.`;
-  return `${title}\n\nReview my latest changes: ${draft.href}\n` +
+  const request = `${title}\n\nReview my latest changes inline: ${draft.href}\n`;
+  if (!code) {
+    return request + "Use Human Penned tools to read the draft and leave comments or small corrections. Do not open the draft in a browser. Submit the review even if there’s nothing to flag. " +
+      "Use the draft title for this chat. If you can’t access the draft, ask me to check the Human Penned connection.";
+  }
+  const access = `Reuse the private access_token on follow-ups. Shell: check ${terminalReviewCredentialPath} first; save it there (0600) before exiting. Use connected MCP first. Otherwise redeem this code once: ${code}. Call redeem_review_code or POST {"code":"…"} to ${new URL("/api/review/redeem", origin).href}; use its token as Bearer on ${server.href}.`;
+  return request +
     "If this is a new chat, use the draft title as its name.\n" +
     "Use Human Penned MCP to read and review. Do not open the draft in a browser.\n" +
     access + " If you still lack MCP access, report the blocker and stop.\n" +
-    "Use identify_reviewer with your display name if you know it. Leave actionable inline comments and small one-click corrections.";
+    "Use identify_reviewer with your display name. Start with read_changes. Finish with post_feedback, even if empty.";
 }
 
-export function reviewLaunchUrl(assistant: DirectAssistant | WebAssistant, connectedPrompt: string, handoffPrompt: string | null): string | undefined {
+export function reviewLaunchUrl(assistant: AssistantId, connectedPrompt: string, handoffPrompt: string | null): string | undefined {
   const prompt = reviewUsesCode(assistant) ? handoffPrompt : connectedPrompt;
   if (!prompt) return undefined;
   const text = encodeURIComponent(assistant === "grok-bot" ? prompt.replace(/\r\n?|\n/g, " ") : prompt);

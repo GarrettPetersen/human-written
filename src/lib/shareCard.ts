@@ -3,7 +3,11 @@ import { sharedPlainText } from "./sharedMeta";
 
 export const SHARE_CARD_WIDTH = 1200;
 export const SHARE_CARD_HEIGHT = 630;
-export const SHARE_CARD_DESIGN_VERSION = 3;
+export const SHARE_CARD_DESIGN_VERSION = 4;
+
+export function documentCardUrl(link: string, revision: number) {
+  return `${link}/card/${revision}.png?v=${SHARE_CARD_DESIGN_VERSION}`;
+}
 
 type DocumentCard = {
   title: string;
@@ -20,48 +24,26 @@ type TextLine = {
 
 export function documentShareCardSvg(card: DocumentCard, wordmarkDataUrl: string): string {
   const title = normalize(card.title) || "Untitled";
-  const ownerName = normalize(card.ownerName) || "A Human Penned writer";
-  const { fontSize, lines: titleLines } = fitTitle(title);
-  const titleLineHeight = Math.round(fontSize * 1.04);
-  const titleStartY = 154;
-  const titleText = titleLines.map((line, index) => ({
-    text: line,
-    x: 92,
-    y: titleStartY + index * titleLineHeight,
-  }));
-  const titleBottom = titleStartY + (titleLines.length - 1) * titleLineHeight;
-  const excerptStart = Math.max(352, titleBottom + 54);
-  const availableExcerptLines = Math.max(0, Math.min(3, Math.floor((490 - excerptStart) / 36) + 1));
-  const excerpt = sharedPlainText(card.kind, card.content);
-  const excerptLines = availableExcerptLines === 0 || !excerpt
-    ? []
-    : wrapLines(excerpt, 980, 26, availableExcerptLines).map((line, index) => ({
-        text: line,
-        x: 92,
-        y: excerptStart + index * 36,
-      }));
-
+  const owner = normalize(card.ownerName);
+  const { fontSize, lines } = fitTitle(title);
+  const leading = Math.round(fontSize * 1.06);
+  const top = lines.length === 1 ? 178 : 138;
+  const titleText = lines.map((text, i) => ({ text, x: 86, y: top + i * leading }));
+  const bottom = top + (lines.length - 1) * leading;
+  const heading = card.kind === "document" && card.content.match(/^\s*#{1,6}\s+([^\n]+)(?:\n|$)/u);
+  const content = heading && normalize(heading[1]) === title ? card.content.slice(heading[0].length) : card.content;
+  const body = sharedPlainText(card.kind, content);
+  const excerptLines = wrapLines(body, 980, 33, Math.min(3, Math.floor((518 - bottom - 75) / 44) + 1));
+  const byline = wrapLines(owner ? `By ${owner}` : "", 715, 25, 1);
+  const thread = card.kind === "thread";
   return svgDocument([
-    '<rect width="1200" height="630" fill="#ffffff"/>',
-    '<rect x="92" y="64" width="26" height="1" fill="#c8c7c1"/>',
-    cardCategory(card.kind, ownerName),
-    textElement(titleText, fontSize, 700, "#292927"),
-    excerptLines.length ? textElement(excerptLines, 26, 400, "#696862") : "",
-    '<rect x="92" y="548" width="1016" height="1" fill="#ebeae6"/>',
-    textElement([{ text: `By ${ownerName}`, x: 92, y: 588 }], 20, 400, "#77766f"),
-    brandWordmark(wordmarkDataUrl, 918, 552, 190, 47),
+    '<rect width="1200" height="630" fill="#fff"/>',
+    textElement(titleText, fontSize, 400, "#272725", -1.6),
+    textElement(excerptLines.map((text, i) => ({ text, x: 90, y: bottom + 75 + i * 44 })), 33, 400, "#565650"),
+    thread ? doubleStruckX(90, 551, 21, "#565650") : "",
+    textElement(byline.map(text => ({ text, x: thread ? 126 : 90, y: 572 })), 25, 400, "#565650"),
+    brandWordmark(wordmarkDataUrl, 921, 538, 190, 47),
   ]);
-}
-
-function cardCategory(kind: DocumentKind, ownerName: string): string {
-  const owner = ownerName.toLocaleUpperCase("en-US");
-  if (kind === "document") {
-    return textElement([{ text: `DOCUMENT  ·  ${owner}`, x: 132, y: 71 }], 18, 400, "#77766f", 1.5);
-  }
-  return [
-    doubleStruckX(132, 53, 18, "#77766f"),
-    textElement([{ text: `THREAD  ·  ${owner}`, x: 158, y: 71 }], 18, 400, "#77766f", 1.5),
-  ].join("");
 }
 
 function doubleStruckX(x: number, y: number, size: number, stroke: string): string {
@@ -73,17 +55,12 @@ function doubleStruckX(x: number, y: number, size: number, stroke: string): stri
 export function productShareCardSvg(wordmarkDataUrl: string): string {
   return svgDocument([
     '<rect width="1200" height="630" fill="#ffffff"/>',
-    brandWordmark(wordmarkDataUrl, 92, 43, 260, 64),
+    brandWordmark(wordmarkDataUrl, 87, 68, 269, 67),
     textElement([
-      { text: "Writing assistance", x: 92, y: 215 },
-      { text: "without writing", x: 92, y: 293 },
-      { text: "replacement.", x: 92, y: 371 },
-    ], 72, 700, "#292927"),
-    textElement([
-      { text: "The final wording is always yours.", x: 92, y: 445 },
-    ], 29, 400, "#696862"),
-    '<rect x="92" y="548" width="1016" height="1" fill="#ebeae6"/>',
-    textElement([{ text: "humanpenned.com", x: 92, y: 588 }], 20, 400, "#77766f"),
+      { text: "The final wording", x: 80, y: 302 },
+      { text: "is always yours.", x: 80, y: 411 },
+    ], 114, 400, "#272725", -4),
+    textElement([{ text: "Write in Markdown with AI comments in the margins.", x: 89, y: 535 }], 35, 400, "#565650"),
   ]);
 }
 
@@ -95,9 +72,9 @@ function brandWordmark(dataUrl: string, x: number, y: number, width: number, hei
 }
 
 function fitTitle(title: string): { fontSize: number; lines: string[] } {
-  for (const fontSize of [76, 70, 64, 58]) {
+  for (const fontSize of [84, 76, 68, 60]) {
     const lines = wrapLines(title, 1016, fontSize);
-    if (lines.length <= 3) return { fontSize, lines };
+    if (lines.length <= 3 && !lines.some(line => line.endsWith("…"))) return { fontSize, lines };
   }
   return { fontSize: 54, lines: wrapLines(title, 1016, 54, 3) };
 }
@@ -118,18 +95,18 @@ function wrapLines(value: string, maximumWidth: number, fontSize: number, maximu
     if (lines.length === maximumLines) break;
   }
   if (line && lines.length < maximumLines) lines.push(line);
-  const allTextIncluded = lines.join(" ") === words.join(" ");
-  if (!allTextIncluded && lines.length > 0) {
-    lines[lines.length - 1] = ellipsize(lines[lines.length - 1], maximumWidth, fontSize);
-  } else if (lines.length > 0 && estimatedWidth(lines[lines.length - 1], fontSize) > maximumWidth) {
-    lines[lines.length - 1] = ellipsize(lines[lines.length - 1], maximumWidth, fontSize);
-  }
-  return lines;
+  const truncated = lines.join(" ") !== words.join(" ");
+  return lines.map((text, index) =>
+    (truncated && index === lines.length - 1) || estimatedWidth(text, fontSize) > maximumWidth
+      ? ellipsize(text, maximumWidth, fontSize) : text);
 }
 
 function ellipsize(value: string, maximumWidth: number, fontSize: number): string {
-  let result = value;
-  while (result && estimatedWidth(`${result}…`, fontSize) > maximumWidth) result = result.slice(0, -1);
+  let result = "";
+  for (const ch of value) {
+    if (estimatedWidth(result + ch + "…", fontSize) > maximumWidth) break;
+    result += ch;
+  }
   return `${result.trimEnd()}…`;
 }
 
@@ -138,8 +115,8 @@ function estimatedWidth(value: string, fontSize: number): number {
   for (const character of value) {
     if (/\s/u.test(character)) units += .28;
     else if (/[ilI1.,'`:;!|]/u.test(character)) units += .27;
-    else if (/[MW@%&#]/u.test(character)) units += .86;
-    else if (/[A-Z0-9]/u.test(character)) units += .61;
+    else if (/[MW@%&#mw]/u.test(character)) units += .95;
+    else if (/[A-Z0-9]/u.test(character)) units += .68;
     else units += .51;
   }
   return units * fontSize;

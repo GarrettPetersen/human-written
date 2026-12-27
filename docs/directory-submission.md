@@ -1,6 +1,6 @@
 # Human Penned directory submission
 
-The shared connector is `https://humanpenned.com/mcp` over streamable HTTP, using OAuth 2.1 and the `draft:review` scope. The connector can read approved drafts and post private inline feedback. Human Penned requires the writer to grant access to each draft. The writer can revoke access at any time, and applies any suggested wording in the editor.
+The shared OAuth connector is `https://humanpenned.com/mcp` over streamable HTTP. The ChatGPT package requests `draft:review` and `draft:review-all`. The writer may allow reading, searching, checking changes, and leaving private feedback on all open editable drafts, including future drafts, or choose one draft. Only the writer applies proposed edits.
 
 ## ChatGPT
 
@@ -23,8 +23,8 @@ NODE
 1. Verify Garrett Petersen as an individual in [OpenAI organization settings](https://platform.openai.com/settings/organization/general). Start a draft in the [plugin portal](https://platform.openai.com/plugins) and upload the ZIP.
 2. Complete the domain challenge from the portal, connect the OAuth server, and scan its tools. Check that the scanner discovers the five OAuth tools and that their forms and responses contain no review credential.
 3. Confirm the [support](https://humanpenned.com/support), [privacy](https://humanpenned.com/privacy), and [terms](https://humanpenned.com/terms) URLs in the portal metadata. They are declared in `directory-plugin/plugin.json`.
-4. Give reviewers a dedicated test identity that works without MFA and contains synthetic drafts. Provide links to the approved and unapproved drafts in the private review notes. Record the walkthrough, add the accessible video URL, and run all eight test cases in ChatGPT before submitting.
-5. Once the portal provides the actual listing link, test the installation and follow-up flow on a fresh eligible ChatGPT account before linking from the feather menu. The target for a writer already signed into both products is **Install → choose a draft to allow review**. Verify whether installation starts consent directly on desktop and mobile. Separately verify that a follow-up posts feedback through the existing connection without requesting sign-in or requiring a clipboard step. Some ChatGPT accounts may need an extra Connect or workspace approval step.
+4. Provide the dedicated synthetic reviewer login and both private test draft URLs. Record a new walkthrough of both consent choices and run the eight test cases in ChatGPT before submitting.
+5. Test **Connect → Allow feedback on all my drafts** including a follow-up and a review with no suggestions. Revoke access in Documents and confirm the same chat loses access. Reconnect and choose **Or allow review of one draft**. Verify the second draft is inaccessible.
 
 See the [OpenAI submission guide](https://developers.openai.com/plugins/deploy/submission).
 
@@ -57,6 +57,6 @@ I will tpye this draft myself.
 We waited for the spring tide before walking out to the lighthouse. The keeper put the chart next to the lamp. It had fallen the night before.
 ```
 
-Create a separate draft titled **Unapproved notes** and leave it unapproved. Start the test chat with the private link to the approved draft. Supply the unapproved link only for the isolation test. For the follow-up case, add a new paragraph containing a fresh typo after the first pass. For the revocation case, disable the connection in **Review with → Assistant access** before sending the prompt in the same chat. Keep the demo account and fixtures available for later reviews.
+Create a separate draft titled **Unapproved notes** and give it no individual grant. Supply that draft for the single-draft and revocation cases. For the follow-up case, add a paragraph containing a fresh typo after the first pass. For the library revocation case, choose **Revoke library access** in **Documents** before sending the prompt in the same chat. Keep the demo account and fixtures available for later reviews.
 
 `npm run test:review` exercises the OAuth consent, draft isolation, feedback, follow-ups, and revocation locally. It does not substitute for testing the install experience in ChatGPT and Claude.

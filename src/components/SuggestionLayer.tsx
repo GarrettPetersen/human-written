@@ -3,11 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { EditorView } from "@codemirror/view";
 import { rememberAiClipboard } from "../lib/aiClipboard";
 import { locateReviewAnchor } from "../lib/reviewAnchors";
-import type { AssistantSuggestion } from "../types";
+import type { AssistantSuggestion, ReviewActivity } from "../types";
 
 type Props = {
   content: string;
   suggestions: AssistantSuggestion[];
+  activity: ReviewActivity | null;
   editorSurfaces: () => SuggestionSurface[];
   geometryVersion: number;
   onAccept: (suggestion: AssistantSuggestion, surfaceId: string | null, from: number, to: number) => void;
@@ -36,6 +37,7 @@ type RenderedSuggestion = {
 export function SuggestionLayer({
   content,
   suggestions,
+  activity,
   editorSurfaces,
   geometryVersion,
   onAccept,
@@ -58,11 +60,11 @@ export function SuggestionLayer({
     };
   }, []);
 
-  const rendered = useMemo<RenderedSuggestion[]>(() => {
+  const located = useMemo(() => {
     const surfaces = editorSurfaces();
     if (surfaces.length === 0) return [];
     const surfaceContents = surfaces.map((surface) => surface.view.state.doc.toString());
-    const visible: RenderedSuggestion[] = [];
+    const items: Pick<RenderedSuggestion, "suggestion" | "surfaceId" | "view" | "from" | "to">[] = [];
     for (const suggestion of suggestions.filter((candidate) => candidate.status === "open")) {
       const surfaceIndex = surfaces.findIndex((surface) => surface.id === suggestion.blockId);
       const anchoredFrom = suggestion.anchor && surfaceIndex >= 0
@@ -78,6 +80,15 @@ export function SuggestionLayer({
       const { view } = surface;
       const { from } = location;
       const to = from + suggestion.quote.length;
+      items.push({ suggestion, surfaceId: surface.id, view, from, to });
+    }
+    return items.sort((a, b) => a.view === b.view ? a.from - b.from :
+      surfaces.findIndex(s => s.view === a.view) - surfaces.findIndex(s => s.view === b.view));
+  }, [content, editorSurfaces, geometryVersion, suggestions]);
+
+  const rendered = useMemo<RenderedSuggestion[]>(() => {
+    const visible: RenderedSuggestion[] = [];
+    for (const { suggestion, surfaceId, view, from, to } of located) {
       if (!rangeIntersectsViewport(view.visibleRanges, from, to)) continue;
       const coordinates = view.coordsAtPos(Math.min(from, view.state.doc.length));
       if (!coordinates) continue;
@@ -89,7 +100,7 @@ export function SuggestionLayer({
       const position = stored ?? defaultPosition(editorRect, coordinates, suggestion.collapsed);
       visible.push({
         suggestion,
-        surfaceId: surface.id,
+        surfaceId,
         view,
         automaticallyPositioned: stored === null,
         from,
@@ -99,10 +110,20 @@ export function SuggestionLayer({
       });
     }
     return resolveAutomaticCollisions(visible);
-  }, [content, dragPositions, editorSurfaces, geometryVersion, suggestions]);
+  }, [dragPositions, located]);
+
+  function focus(item: Pick<RenderedSuggestion, "view" | "from" | "to" | "suggestion">) {
+    if (item.suggestion.collapsed) onCollapse(item.suggestion, false);
+    item.view.dispatch({
+      selection: { anchor: item.from, head: item.to },
+      effects: EditorView.scrollIntoView(item.from, { y: "center" }),
+    });
+    item.view.focus();
+  }
 
   return (
     <div className="suggestion-layer" aria-label="Assistant suggestions">
+      <ReviewStatus activity={activity} count={located.length} onView={() => focus(located[0])} />
       <svg className="suggestion-lines" aria-hidden="true">
         {rendered.map((item) => (
           <path
@@ -116,10 +137,7 @@ export function SuggestionLayer({
         <SuggestionBubble
           key={item.suggestion.id}
           item={item}
-          onFocus={() => item.view.dispatch({
-            selection: { anchor: item.from, head: item.to },
-            effects: EditorView.scrollIntoView(item.from, { y: "center" }),
-          })}
+          onFocus={() => focus(item)}
           onAccept={() => onAccept(item.suggestion, item.surfaceId, item.from, item.to)}
           onDismiss={() => onDismiss(item.suggestion)}
           onCollapse={() => onCollapse(item.suggestion, !item.suggestion.collapsed)}
@@ -137,6 +155,23 @@ export function SuggestionLayer({
       ))}
     </div>
   );
+}
+
+function ReviewStatus({ activity, count, onView }: { activity: ReviewActivity | null; count: number; onView: () => void }) {
+  const [expired, setExpired] = useState<string | null>(null);
+  useEffect(() => {
+    if (!activity) return;
+    const remaining = Date.parse(activity.updatedAt) + 5 * 60_000 - Date.now();
+    if (remaining <= 0) return;
+    const timer = window.setTimeout(() => setExpired(activity.updatedAt), remaining);
+    return () => window.clearTimeout(timer);
+  }, [activity]);
+  const recent = activity && activity.updatedAt !== expired && Date.now() - Date.parse(activity.updatedAt) < 5 * 60_000;
+  return <div className="review-status" role="status">
+    {recent && activity.posted === null ? "Reviewing…" :
+      recent && activity.posted === 0 ? "Review complete. No new suggestions." : null}
+    {count > 0 && <button onClick={onView}>{count} suggestion{count === 1 ? "" : "s"} · View first</button>}
+  </div>;
 }
 
 function SuggestionBubble({

@@ -29,9 +29,10 @@ import { countWriting, type WritingCounts } from "../lib/writingCounts";
 import { useRevisionStream } from "../lib/useRevisionStream";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery";
 import { onAppUpdateAvailable } from "../lib/useAppFreshness";
-import { directAssistantsForDevice, isMobileReviewDevice, reviewLaunchUrl, reviewRequest, reviewUsesCode, type DirectAssistant } from "../lib/reviewHandoff";
+import { isMobileReviewDevice, matchingConnections, preferredReviewer, reviewLaunchUrl, reviewRequest, reviewUsesCode, type AssistantId } from "../lib/reviewHandoff";
+import { useReviewAccess } from "../lib/useReviewAccess";
 import { useReviewHandoff } from "../lib/useReviewHandoff";
-import type { AssistantSuggestion, DocumentRecord, PasteRange, ProvenanceEvent, ThreadBlock } from "../types";
+import type { ReviewActivity, AssistantSuggestion, DocumentRecord, PasteRange, ProvenanceEvent, ThreadBlock } from "../types";
 import { AssistantLogo } from "./AssistantLogo";
 import { ReviewDialog } from "./ReviewDialog";
 import { AutoGrowingTitle } from "./AutoGrowingTitle";
@@ -76,10 +77,9 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const [reviewMenuOpen, setReviewMenuOpen] = useState(false);
   const [reviewSaveError, setReviewSaveError] = useState<string | null>(null);
   const mobileReview = isMobileReviewDevice(navigator);
-  const [preferredAssistant, setPreferredAssistant] = useState(() => {
-    const stored = localStorage.getItem("humanpenned-review-assistant");
-    return directAssistantsForDevice(mobileReview).find((assistant) => assistant.id === stored) ?? null;
-  });
+  const [advanced, setAdvanced] = useState(false);
+  const [activity, setActivity] = useState<ReviewActivity | null>(null);
+  const [favorite, setFavorite] = useState(() => localStorage.getItem("humanpenned-review-assistant"));
   const [geometryVersion, setGeometryVersion] = useState(0);
   const draftRef = useRef<DocumentRecord | null>(null);
   const revisionRef = useRef(0);
@@ -95,12 +95,16 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const feedbackVersion = useRef(0);
   const feedbackEdits = useRef(new Map<string, Partial<AssistantSuggestion>>());
   const canReview = !!draft && draft.accessRole !== "viewer";
+  const access = useReviewAccess(id, canReview && !draft?.archivedAt);
+  const preferredAssistant = preferredReviewer(mobileReview, favorite, access.connections ?? []);
   const refreshFeedback = useCallback(async () => {
     if (!canReview) return;
     const version = ++feedbackVersion.current;
     try {
-      const { suggestions: notes } = await api.feedback(id);
+      const { suggestions: notes, activity } = await api.feedback(id);
       if (version !== feedbackVersion.current) return;
+      setActivity(current => current?.posted === null && (!activity || current.updatedAt > activity.updatedAt)
+        ? current : activity);
       setSuggestions(notes.map((note) => ({ ...note, ...feedbackEdits.current.get(note.id) })));
       setFeedbackError(null);
     } catch (error) {
@@ -109,6 +113,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   }, [canReview, id]);
 
   useEffect(() => {
+    setActivity(null);
     setSuggestions([]);
     feedbackEdits.current.clear();
     void refreshFeedback();
@@ -202,7 +207,10 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       if (revision > revisionRef.current) checkForRemote(authorName);
     },
     () => { checkForRemote(); void refreshFeedback(); },
-    () => void refreshFeedback(),
+    started => {
+      if (started) setActivity(current => current && current.updatedAt >= started.updatedAt ? current : started);
+      else void refreshFeedback();
+    },
   );
 
   useEffect(() => {
@@ -415,9 +423,9 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
     prepareReview();
   }
 
-  function rememberAssistant(id: DirectAssistant) {
+  function rememberAssistant(id: AssistantId) {
     localStorage.setItem("humanpenned-review-assistant", id);
-    setPreferredAssistant(directAssistantsForDevice(mobileReview).find((assistant) => assistant.id === id) ?? null);
+    setFavorite(id);
   }
 
   async function loadLatestVersion() {
@@ -530,7 +538,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const spellcheckedSpanCount = draft?.pastedRanges.filter((range) => range.sourceKind === "spellcheck").length ?? 0;
   const savedForReview = saveState === "saved" && !pendingEvents.current.length && !savePromise.current;
   const handoff = useReviewHandoff(id, !!draft && canReview && !draft.archivedAt && savedForReview &&
-    (reviewOpen !== null || (reviewMenuOpen && preferredAssistant !== null && reviewUsesCode(preferredAssistant.id))));
+    (advanced || ((reviewOpen !== null || reviewMenuOpen) && !!preferredAssistant && reviewUsesCode(preferredAssistant.id))));
 
   if (loadError) {
     return <main className="load-state"><p className="notice notice--error">{loadError}</p><button className="button" onClick={onBack}>Back to documents</button></main>;
@@ -539,7 +547,8 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
   const editable = draft.accessRole !== "viewer";
   const reviewPrompt = reviewRequest(window.location.origin, id, draft.title);
   const handoffPrompt = handoff.code ? reviewRequest(window.location.origin, id, draft.title, handoff.code) : null;
-  const preferredReviewUrl = preferredAssistant && savedForReview
+  const preferredReviewUrl = preferredAssistant && savedForReview &&
+    (reviewUsesCode(preferredAssistant.id) || matchingConnections(preferredAssistant, access.connections ?? []).some(c => c.allowed))
     ? reviewLaunchUrl(preferredAssistant.id, reviewPrompt, handoffPrompt)
     : undefined;
 
@@ -653,13 +662,17 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       {toast && <div className="toast" role="status">{toast}</div>}
       {feedbackError && <div className="toast" role="alert">{feedbackError} <button onClick={() => void refreshFeedback()}>Reload feedback</button></div>}
 
-      <FloatingMenu onOpenChange={setReviewMenuOpen}>
+      <FloatingMenu onOpenChange={open => {
+        setReviewMenuOpen(open);
+        if (open && editable && preferredAssistant && !savedForReview) prepareReview();
+      }}>
         {editable && !draft.archivedAt && <>
-          {preferredAssistant && preferredReviewUrl && <a href={preferredReviewUrl}
+          {preferredAssistant && preferredReviewUrl && <a data-close-menu href={preferredReviewUrl}
+            target={preferredAssistant.web && !mobileReview ? "_blank" : undefined} rel="noreferrer"
             onClick={reviewUsesCode(preferredAssistant.id) ? () => window.setTimeout(handoff.renew, 0) : undefined}>
-            <AssistantLogo brand={preferredAssistant.brand} /> {preferredAssistant.id === "grok-bot" ? "Open primary Grok Bot chat" : `Review with ${preferredAssistant.name}`}
+            <AssistantLogo brand={preferredAssistant.brand} /> {`Review with ${preferredAssistant.name.replace(/ Web$/, "")}`}
           </a>}
-          <button onClick={() => openReview()}><MessageSquareText size={16} /> {preferredAssistant ? "Review & access…" : "Review with…"}</button>
+          <button data-close-menu onClick={() => openReview()}><MessageSquareText size={16} /> {preferredReviewUrl ? "Review options…" : "Get feedback…"}</button>
         </>}
         <button onClick={() => void leave()}><ArrowLeft size={16} /> All documents</button>
         {(editable || draft.kind === "thread") && <button onClick={openFind}><Search size={16} /> {draft.kind === "thread" ? "Find in post" : "Find in document"}</button>}
@@ -673,15 +686,16 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
         {draft.accessRole === "owner" && <button className="menu-danger" onClick={() => void archive()}><Archive size={16} /> Archive</button>}
       </FloatingMenu>
 
-      {reviewOpen && <ReviewDialog documentId={id} prompt={reviewPrompt} mobile={mobileReview} ready={savedForReview}
+      {reviewOpen && <ReviewDialog onDocuments={() => void leave()} preferred={preferredAssistant} access={access} onAdvanced={setAdvanced} prompt={reviewPrompt} mobile={mobileReview} ready={savedForReview}
         handoffPrompt={handoffPrompt} handoffError={handoff.error} onRenewHandoff={handoff.renew}
         focusedConnectionId={reviewOpen.connectionId}
         saveError={reviewSaveError ?? (saveState === "error" ? saveError : null)} onRetry={prepareReview}
-        onChoose={rememberAssistant} onClose={() => setReviewOpen(null)} />}
+        onChoose={rememberAssistant} onClose={() => { setAdvanced(false); setReviewOpen(null); }} />}
 
       {editable && (
         <SuggestionLayer
           content={draft.content}
+          activity={savedForReview && activity?.revision === revisionRef.current ? activity : null}
           suggestions={suggestions}
           editorSurfaces={editorSurfaces}
           geometryVersion={geometryVersion}
@@ -713,6 +727,7 @@ export function EditorPage({ id, dark, onToggleTheme, onBack }: Props) {
       }} />}
       {sharing && (
         <SharingModal
+          revision={revisionRef.current}
           documentId={id}
           title={draft.title}
           kind={draft.kind}

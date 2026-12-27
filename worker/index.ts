@@ -23,7 +23,7 @@ import {
   setArchived,
 } from "./documents";
 import { isReviewProtocolPath, reviewOAuth } from "./review-oauth";
-import { reviewAccess } from "./review-access";
+import { libraryReviewAccess, reviewAccess } from "./review-access";
 import { issueReviewHandoff, redeemReviewHandoff, reviewHandoffIdentity } from "./review-handoffs";
 import { serveReviewCodeMcp, serveReviewMcp } from "./review-mcp";
 import { listSuggestions, updateSuggestion } from "./review-suggestions";
@@ -149,6 +149,7 @@ async function api(request: Request, env: AppEnv, context: ExecutionContext): Pr
     if (request.method === "POST") return createDocument(request, env, user);
     return methodNotAllowed(["GET", "POST"]);
   }
+  if (pathname === "/api/review-library-access") return libraryReviewAccess(request, env, user.id);
 
   const suggestionMatch = pathname.match(/^\/api\/documents\/([^/]+)\/feedback(?:\/([^/]+))?$/);
   if (suggestionMatch) {

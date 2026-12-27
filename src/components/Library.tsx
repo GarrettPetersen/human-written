@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import type { DocumentKind, DocumentRecord, User } from "../types";
 import { BrandWordmark } from "./Brand";
+import { LibraryReviewAccess } from "./LibraryReviewAccess";
 import { ThemeToggle } from "./ThemeToggle";
 
 type Props = {
@@ -146,6 +147,8 @@ export function Library({ user, dark, onToggleTheme, onOpen, onDashboard, onCras
       {!archived && documents.length > 0 && (
         <p className="library__hint"><Archive size={14} /> Archive pages from their floating ink menu.</p>
       )}
+
+      <LibraryReviewAccess />
 
       <section className={`telemetry-choice ${user.crashTelemetryDecided ? "telemetry-choice--compact" : ""}`} aria-labelledby="telemetry-title">
         <Bug size={17} strokeWidth={1.5} aria-hidden="true" />

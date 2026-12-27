@@ -1,208 +1,189 @@
-import { ArrowUpRight, Check, Clipboard, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../api";
-import { reviewLaunchers, reviewLaunchUrl, reviewUsesCode, type DirectAssistant } from "../lib/reviewHandoff";
+import { ArrowUpRight, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { matchingConnections, reviewLaunchers, reviewLaunchUrl, reviewUsesCode, type AssistantId, type ReviewLauncher } from "../lib/reviewHandoff";
+import type { useReviewAccess } from "../lib/useReviewAccess";
 import type { ReviewConnection } from "../types";
 import { AssistantLogo } from "./AssistantLogo";
 
-type ReviewClipboardItem = "request" | "one-time-request" | "url";
-
+const chatgptPluginUrl = "https://chatgpt.com/plugins/plugin_asdk_app_6b1089d63a0081918aa846f7e829df56";
 type Props = {
-  documentId: string;
+  access: ReturnType<typeof useReviewAccess>;
+  preferred?: ReviewLauncher;
   prompt: string;
   handoffPrompt: string | null;
   handoffError?: string;
   onRenewHandoff: () => void;
+  onAdvanced: (open: boolean) => void;
   mobile: boolean;
   ready: boolean;
   saveError: string | null;
   focusedConnectionId: string | null;
   onRetry: () => void;
-  onChoose: (assistant: DirectAssistant) => void;
+  onChoose: (assistant: AssistantId) => void;
+  onDocuments: () => void;
   onClose: () => void;
 };
 
-export function ReviewDialog({ documentId, prompt, handoffPrompt, handoffError, onRenewHandoff, mobile, ready, saveError, focusedConnectionId, onRetry, onChoose, onClose }: Props) {
+export function ReviewDialog({ access, preferred, prompt, handoffPrompt, handoffError, onRenewHandoff,
+  onAdvanced, mobile, ready, saveError, focusedConnectionId, onRetry, onChoose, onDocuments, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const focusedConnection = useRef<HTMLDivElement>(null);
-  const didFocusConnection = useRef(false);
-  const [connections, setConnections] = useState<ReviewConnection[] | null>(null);
-  const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [accessNotice, setAccessNotice] = useState<string | null>(null);
-  const [copied, setCopied] = useState<ReviewClipboardItem | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [manual, setManual] = useState<string | null>(null);
-  const requestVersion = useRef(0);
+  const [connecting, setConnecting] = useState<AssistantId | null>(null);
   const endpoint = new URL("/mcp", window.location.origin).href;
   const claudeSetup = new URL("https://claude.ai/customize/connectors");
   claudeSetup.search = new URLSearchParams({ modal: "add-custom-connector", connectorName: "Human Penned", connectorUrl: endpoint }).toString();
-
-  const refresh = useCallback(async () => {
-    const version = ++requestVersion.current;
-    try {
-      const response = await api.reviewAccess(documentId);
-      if (version === requestVersion.current) setConnections(response.connections);
-    } catch (caught) {
-      if (version === requestVersion.current) setError(caught instanceof Error ? caught.message : "Could not load assistant access.");
-    }
-  }, [documentId]);
+  const { connections, working } = access;
+  const launchers = reviewLaunchers(mobile);
+  const primary = preferred ?? launchers.find(a => a.brand === "chatgpt");
+  if (!primary) throw new Error("The ChatGPT launcher is missing.");
+  const alternatives = launchers.filter(a => a.id !== primary.id &&
+    (a.id !== "claude-desktop" || matchingConnections(a, connections ?? []).length > 0));
+  const needsConnection = !reviewUsesCode(primary.id) && !matchingConnections(primary, connections ?? []).length;
+  const waiting = connecting === primary.id && needsConnection;
 
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
   }, []);
-
   useEffect(() => {
-    function reload() { void refresh(); }
-    reload();
-    window.addEventListener("focus", reload);
-    return () => {
-      requestVersion.current++;
-      window.removeEventListener("focus", reload);
-    };
-  }, [refresh]);
+    if (focusedConnectionId) focusedConnection.current?.focus();
+  }, [focusedConnectionId, connections]);
 
-  useEffect(() => {
-    if (!focusedConnection.current || didFocusConnection.current) return;
-    focusedConnection.current.focus();
-    didFocusConnection.current = true;
-  }, [connections]);
-
-  async function copy(what: ReviewClipboardItem) {
+  async function copy(text: string, message: string) {
     setError(null);
-    setAccessNotice(null);
-    const text = what === "request" ? prompt : what === "one-time-request" ? handoffPrompt : endpoint;
-    if (!text) return;
-    const writing = writeToClipboard(what, text);
-    if (what === "one-time-request") onRenewHandoff();
-    setError(await writing);
-  }
-
-  async function writeToClipboard(what: ReviewClipboardItem, text: string): Promise<string | null> {
-    setCopied(null);
+    setNotice(null);
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(what);
       setManual(null);
-      return null;
+      setNotice(message);
     } catch {
-      if (what !== "url") setManual(text);
-      return what === "url" ? "Select and copy the server address." : "Select and copy the review request below.";
+      setManual(text);
+      setError("Select and copy the text below.");
     }
   }
 
-  async function changeAccess(connection: ReviewConnection) {
-    const allow = !connection.allowed;
-    setWorking(true);
+  async function change(connection: ReviewConnection, launcher?: ReviewLauncher) {
+    setNotice(null);
     setError(null);
-    setAccessNotice(null);
-    setCopied(null);
-    ++requestVersion.current;
-    // Start the clipboard write during the click, while the browser still allows it.
-    const [access, clipboard] = await Promise.allSettled([
-      api.setReviewAccess(documentId, connection.id, allow),
-      allow ? writeToClipboard("request", prompt) : Promise.resolve(null),
-    ]);
-    ++requestVersion.current;
-    setWorking(false);
-
-    const copyError = clipboard.status === "fulfilled" ? clipboard.value : "Could not copy the review request.";
-    if (access.status === "rejected") {
-      const message = access.reason instanceof Error ? access.reason.message : "Could not change assistant access.";
-      setError(copyError ? `${message} ${copyError}` : message);
-      return;
+    // Reserve the new tab within the click, but send the request only after permission succeeds.
+    const tab = launcher?.web && !mobile ? window.open("about:blank", "_blank") : null;
+    if (tab) tab.opener = null;
+    try {
+      await access.change(connection, !connection.allowed);
+      if (launcher) {
+        const href = reviewLaunchUrl(launcher.id, prompt, null);
+        if (!href) throw new Error("Could not prepare the review request.");
+        if (tab && !tab.closed) tab.location.replace(href);
+        else if (launcher.web && !mobile) {
+          setNotice("Access granted. Your browser blocked the new tab. Open the assistant above.");
+          return;
+        } else window.location.assign(href);
+        onChoose(launcher.id);
+        onClose();
+      } else {
+        setNotice(connection.allowed ? "Draft access removed." : "Draft access granted.");
+      }
+    } catch (caught) {
+      tab?.close();
+      setError(caught instanceof Error ? caught.message : "Could not change assistant access.");
     }
-    setConnections(access.value.connections);
-    if (access.value.connections.find(({ id }) => id === connection.id)?.allowed !== allow) {
-      setError(copyError ? `Assistant access changed elsewhere. ${copyError}` : "Assistant access changed elsewhere. Try again.");
-      return;
-    }
-    setError(copyError);
-    setAccessNotice(allow
-      ? `${connection.label} can now review this draft until you disable access.`
-      : `Access disabled for ${connection.label}.`);
   }
 
-  return (
-    <dialog ref={dialog} className="sharing-modal review-dialog" aria-labelledby="review-heading"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}>
-      <header>
-        <h2 id="review-heading">Review with your assistant</h2>
-        <button className="icon-button" onClick={onClose} aria-label="Close review options"><X size={18} /></button>
-      </header>
-      <div className="sharing-modal__body">
-        <p className="sharing-note">ChatGPT and Claude use the connection you approve. You choose which edits to accept.</p>
-        {!ready && <p role="status">{saveError ?? "Saving the draft…"} {saveError && <button className="button" onClick={onRetry}>Retry save</button>}</p>}
-        {ready && !handoffPrompt && <p role="status">{handoffError ?? "Preparing the request for Grok Bot and Codex…"}
-          {handoffError && <button className="button" onClick={onRenewHandoff}>Try again</button>}
-        </p>}
-        {ready && <div className="review-handoff">
-          {reviewLaunchers(mobile).map((assistant) => {
-            const href = reviewLaunchUrl(assistant.id, prompt, handoffPrompt);
-            return <a key={assistant.id} className="button" href={href}
-              aria-disabled={href ? undefined : true}
-              target={assistant.web && !mobile ? "_blank" : undefined} rel={assistant.web ? "noreferrer" : undefined}
-              onClick={href ? () => {
-                if (!assistant.web) onChoose(assistant.id);
-                if (reviewUsesCode(assistant.id)) window.setTimeout(onRenewHandoff, 0);
-              } : undefined}>
-              <AssistantLogo brand={assistant.brand} />
-              <span>{assistant.name}
-                {assistant.id === "grok-bot" && <small className="review-handoff__detail">Primary Bot’s chat</small>}
-              </span>
-              <ArrowUpRight className="review-handoff__arrow" size={15} aria-hidden="true" />
-            </a>;
-          })}
-          <button className="button" disabled={working} onClick={() => void copy("request")}>
-            <span className="review-handoff__copy" aria-hidden="true">{copied === "request" ? <Check size={17} /> : <Clipboard size={17} />}</span>
-            <span>Copy review request</span>
-          </button>
-        </div>}
-        <details className="review-access">
-          <summary>Set up ChatGPT or Claude</summary>
-          <p className="sharing-note"><a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">ChatGPT Plugins</a> can add Human Penned as a custom MCP server with OAuth using the address below. In Claude, <a href={claudeSetup.href} target="_blank" rel="noreferrer">add Human Penned</a>. When prompted to connect, choose the draft you want reviewed.</p>
-          <div className="review-server-address"><code>{endpoint}</code><button className="button" onClick={() => void copy("url")}>{copied === "url" ? "Copied" : "Copy server address"}</button></div>
-        </details>
-        {(accessNotice || copied === "request" || copied === "one-time-request") && <p className="sharing-note" role="status">
-          {accessNotice}{accessNotice && copied ? " " : ""}
-          {copied === "request" && "Review request copied. Paste it into your assistant chat."}
-          {copied === "one-time-request" && "One-time request copied. Paste it into an assistant you trust."}
-        </p>}
-        {manual && <textarea readOnly value={manual} aria-label="Review request" onFocus={(event) => event.currentTarget.select()} />}
-        <section className="review-access" aria-labelledby="review-access-heading">
-          <h3 id="review-access-heading">Your assistants on this draft</h3>
-          <p className="sharing-note" id="review-access-duration">Once allowed, an assistant can read this draft and leave feedback until you disable access.</p>
-          {connections === null && !error && <p className="sharing-note">Loading connected assistants…</p>}
-          {connections?.length === 0 && <p className="sharing-note">No assistants connected yet.</p>}
-          {focusedConnectionId && connections && !connections.some(({ id }) => id === focusedConnectionId) &&
-            <p className="sharing-note">The assistant that left this comment is no longer connected.</p>}
-          {connections?.map((connection) => {
-            const focused = focusedConnectionId === connection.id;
-            const action = connection.allowed ? "Disable access" : "Allow and copy request";
-            const status = connection.allowed ? "Access on" : "Access off";
-            const clientLabel = connection.clientLabel === connection.label ? null : connection.clientLabel;
-            const duplicateLabel = connections.some(({ id, label, clientLabel }) =>
-              id !== connection.id && label === connection.label && clientLabel === connection.clientLabel);
-            const label = duplicateLabel ? `${connection.label} (${connection.id.slice(0, 8)})` : connection.label;
-            const detail = clientLabel ? `${clientLabel} · ${status}` : status;
-            return <div className="review-connection" key={connection.id}
-              role="group" aria-label={`${label}, ${detail}`}
-              ref={focused ? focusedConnection : undefined} tabIndex={focused ? -1 : undefined}>
-              <div><span>{label}</span><small>{detail}</small></div>
-              {(connection.allowed || !connection.oneClick) && <button className="button" disabled={working || (!connection.allowed && !ready)}
-                aria-label={`${action} for ${clientLabel ? `${label} via ${clientLabel}` : label}`} aria-describedby="review-access-duration"
-                onClick={() => void changeAccess(connection)}>{action}</button>}
-            </div>;
-          })}
-        </section>
-        <details className="review-access">
+  function action(assistant: ReviewLauncher) {
+    const matches = matchingConnections(assistant, connections ?? []);
+    const code = reviewUsesCode(assistant.id);
+    const connect = !code && !matches.length;
+    const name = assistant.name.replace(/ Web$/, "");
+    const icon = <AssistantLogo brand={assistant.brand} />;
+    const arrow = <ArrowUpRight className="review-handoff__arrow" size={15} aria-hidden="true" />;
+    if (!connect && !code && !matches.some(c => c.allowed)) {
+      return matches.map(connection => <button key={assistant.id + connection.id} className="button" disabled={working}
+        onClick={() => void change(connection, assistant)}>
+        {icon}<span>Allow feedback and open {name}
+          <small className="review-handoff__detail">{connection.clientLabel}{matches.length > 1 ? " · " + connection.id.slice(0, 8) : ""} can review this draft until you revoke access.</small>
+        </span>{arrow}
+      </button>);
+    }
+    const href = connect ? assistant.brand === "chatgpt" ? chatgptPluginUrl : claudeSetup.href
+      : reviewLaunchUrl(assistant.id, prompt, handoffPrompt);
+    return <a key={assistant.id} className="button" href={href} aria-disabled={href ? undefined : true}
+      target={connect || (assistant.web && !mobile) ? "_blank" : undefined} rel="noreferrer"
+      onClick={href ? () => {
+        onChoose(assistant.id);
+        if (connect) setConnecting(assistant.id);
+        else {
+          if (code) onRenewHandoff();
+          onClose();
+        }
+      } : undefined}>
+      {icon}<span>{connect ? "Connect" : "Review with"} {name}
+        {assistant.id === "grok-bot" && <small className="review-handoff__detail">Opens your primary bot’s chat</small>}
+      </span>{arrow}
+    </a>;
+  }
+
+  return <dialog ref={dialog} className="sharing-modal review-dialog" aria-labelledby="review-heading"
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <header>
+      <h2 id="review-heading">Get feedback</h2>
+      <button className="icon-button" onClick={onClose} aria-label="Close review options"><X size={18} /></button>
+    </header>
+    <div className="sharing-modal__body">
+      {!ready && <p role="status">{saveError ?? "Saving the draft…"} {saveError && <button className="button" onClick={onRetry}>Retry save</button>}</p>}
+      {access.error && <p role="alert">{access.error} <button className="button" onClick={() => void access.refresh()}>Try again</button></p>}
+      {!connections && !access.error && <p role="status">Checking assistant access…</p>}
+      {ready && connections && <>
+        <p className="sharing-note" role="status">{waiting
+          ? "Finish connecting in the other tab, then come back here."
+          : needsConnection
+          ? "Connect your assistant once. Its comments will appear beside your text."
+          : "Send the prepared request in your chat. Comments will appear beside your text."}</p>
+        {waiting && <button className="button" onClick={() => void access.refresh()}>Check connection</button>}
+        <div className="review-handoff review-primary">{action(primary)}</div>
+        <details className="review-access" onToggle={e => onAdvanced(e.currentTarget.open)}>
           <summary>Other assistants</summary>
-          <p className="sharing-note">In Muse Code, add the same server address and run <code>muse mcp login</code>. For a new Grok Bot chat, copy a one-time request.</p>
-          <button className="button" disabled={working || !ready || !handoffPrompt} onClick={() => void copy("one-time-request")}>{copied === "one-time-request" ? "Copied" : "Copy one-time request"}</button>
+          <div className="review-handoff">{alternatives.map(action)}</div>
+          <p className="sharing-note">For an existing chat, copy the request and paste it into your connected assistant.</p>
+          <button className="button" onClick={() => void copy(prompt, "Review request copied.")}>Copy review request</button>
+          <details className="review-access">
+            <summary>Advanced setup</summary>
+            <p className="sharing-note">For Muse Code or another MCP client, add this server and sign in.</p>
+            <div className="review-server-address"><code>{endpoint}</code>
+              <button className="button" onClick={() => void copy(endpoint, "Server address copied.")}>Copy address</button></div>
+            <p className="sharing-note">A one-time code works in assistants with terminal network access. Anyone who redeems it can review this draft until you revoke access.</p>
+            <button className="button" disabled={!handoffPrompt} onClick={() => {
+              if (!handoffPrompt) return;
+              void copy(handoffPrompt, "One-time request copied. Only share it with an assistant you trust.");
+              onRenewHandoff();
+            }}>Copy one-time review request</button>
+          </details>
         </details>
-        {error && <p className="notice notice--error" role="alert">{error}</p>}
-      </div>
-    </dialog>
-  );
+        {handoffError && <p role="alert">{handoffError} <button className="button" onClick={onRenewHandoff}>Try again</button></p>}
+      </>}
+      {!!connections?.length && <details className="review-access" open={focusedConnectionId ? true : undefined}>
+        <summary>Manage access</summary>
+        {connections.map(connection => {
+          const focused = focusedConnectionId === connection.id;
+          const duplicate = connections.some(c => c.id !== connection.id && c.label === connection.label && c.clientLabel === connection.clientLabel);
+          return <div className="review-connection" key={connection.id} ref={focused ? focusedConnection : undefined} tabIndex={focused ? -1 : undefined}>
+            <div><span>{connection.label}{duplicate ? " · " + connection.id.slice(0, 8) : ""}</span>
+              <small>{connection.clientLabel !== connection.label && connection.clientLabel + " · "}
+                {connection.reviewsLibrary ? "All drafts" : connection.allowed ? "This draft" : "Access off"}</small></div>
+            {connection.reviewsLibrary ? <button className="button" disabled={working || !ready} onClick={onDocuments}>Manage in Documents</button> :
+              (connection.allowed || !connection.oneClick) && <button className="button" disabled={working}
+              onClick={() => void change(connection)}>{connection.allowed ? "Remove access" : "Allow this draft"}</button>}
+          </div>;
+        })}
+      </details>}
+      {focusedConnectionId && connections && !connections.some(c => c.id === focusedConnectionId) &&
+        <p role="status">The assistant that left this comment is no longer connected.</p>}
+      {notice && <p className="sharing-note" role="status">{notice}</p>}
+      {error && <p className="notice notice--error" role="alert">{error}</p>}
+      {manual && <textarea readOnly value={manual} aria-label="Text to copy" onFocus={e => e.currentTarget.select()} />}
+    </div>
+  </dialog>;
 }

@@ -3,17 +3,18 @@ import { FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
 import { processViewUrl } from "../lib/shareLinks";
 import type { CollaboratorRole, DocumentKind, SharingSettings } from "../types";
-import { BrandWordmark } from "./Brand";
+import { documentCardUrl } from "../lib/shareCard";
 
 type Props = {
   documentId: string;
+  revision: number;
   title: string;
   kind: DocumentKind;
   ownerName: string;
   onClose: () => void;
 };
 
-export function SharingModal({ documentId, title, kind, ownerName, onClose }: Props) {
+export function SharingModal({ documentId, revision, title, kind, ownerName, onClose }: Props) {
   const [settings, setSettings] = useState<SharingSettings | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CollaboratorRole>("editor");
@@ -83,7 +84,7 @@ export function SharingModal({ documentId, title, kind, ownerName, onClose }: Pr
     try {
       await navigator.share({
         title: title.trim() || "Untitled",
-        text: `${kind === "thread" ? "An 𝕏 thread" : "A document"} by ${ownerName}, shared from Human Penned.`,
+        text: `${kind === "thread" ? "An 𝕏 thread by" : "By"} ${ownerName}`,
         url: settings.linkUrl,
       });
     } catch (caught) {
@@ -118,14 +119,8 @@ export function SharingModal({ documentId, title, kind, ownerName, onClose }: Pr
           {settings?.linkUrl && (
             <div className="sharing-public">
               <article className="sharing-card" aria-label="Shared link preview">
-                <div className="sharing-card__paper">
-                  <div>
-                    <span>{kind === "thread" ? "Shared 𝕏 thread" : "Shared document"}</span>
-                    <h3>{title.trim() || "Untitled"}</h3>
-                    <p>by {ownerName}</p>
-                  </div>
-                  <BrandWordmark />
-                </div>
+                <img className="sharing-card__image" src={documentCardUrl(settings.linkUrl, revision)}
+                  alt={`${title.trim() || "Untitled"} by ${ownerName}`} />
                 <footer>
                   <span>{new URL(settings.linkUrl).host}</span>
                   <div>

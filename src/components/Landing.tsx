@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import { BrandWordmark } from "./Brand";
 
 type Props = {
@@ -17,14 +16,13 @@ export function Landing({ authConfigured, redirectUri, error }: Props) {
       </header>
 
       <section className="landing__hero">
-        <h1>The final wording is always yours</h1>
-        <p className="landing__lede">A quiet Markdown editor.</p>
+        <h1>The final wording<br /> is always yours.</h1>
+        <p className="landing__lede">Write in Markdown. Ask ChatGPT or Claude to leave comments in the margins. You choose which edits to make.</p>
         {error && <p className="notice notice--error">{error}</p>}
         {authConfigured ? (
           <a className="google-button" href="/api/auth/google/start">
             <GoogleMark />
             Continue with Google
-            <ArrowRight size={17} strokeWidth={1.7} />
           </a>
         ) : (
           <div className="auth-setup" role="status">
@@ -36,17 +34,10 @@ export function Landing({ authConfigured, redirectUri, error }: Props) {
         )}
       </section>
 
-      <section className="landing__principles" aria-label="What Human Penned does">
-        <article>
-          <h2>Writing evidence</h2>
-          <p>See what you typed or pasted and export a record of your writing process.</p>
-        </article>
-        <article>
-          <h2>Review with your assistant</h2>
-          <p>Bring your own assistant for inline feedback and small edits you approve.</p>
-        </article>
-      </section>
-
+      <p className="landing__evidence">
+        Human Penned keeps a record of what you typed, pasted or accepted from your assistant.
+        You can download it with your draft.
+      </p>
       <footer className="landing__footer">
         <a href="/verify">Verify an evidence package</a>
         <a href="/support">Support</a>

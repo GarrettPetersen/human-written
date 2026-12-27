@@ -4,7 +4,7 @@ import { anchorContext, locateReviewAnchor } from "../src/lib/reviewAnchors";
 import { analyzeEditingEvents } from "./assistant-diff";
 import { sha256 } from "./crypto";
 import { HttpError, json } from "./http";
-import { grantedDocument, reviewDisplayName, reviewScope, type ReviewIdentity } from "./review-access";
+import { grantedDocument, reviewParameters, reviewDisplayName, reviewScope, type ReviewIdentity } from "./review-access";
 import { identityForReviewToken, redeemReviewCode } from "./review-handoffs";
 import { parseStoredThread } from "./thread-content";
 import type { AppEnv, DocumentRow } from "./types";
@@ -54,7 +54,7 @@ async function serveMcp(request: Request, makeServer: (origin: string) => McpSer
 }
 
 function reviewServer(env: AppEnv, authenticated: ReviewIdentity | null, origin: string, context: Pick<ExecutionContext, "waitUntil">) {
-  const instructions = `${guidelines}\n${identification}` + (authenticated ? "" :
+  const instructions = `${guidelines}\n${identification}\nFor a review, start with read_changes and finish with post_feedback, even when the suggestions array is empty. Do not start a review for a simple lookup.` + (authenticated ? "" :
     "\nReuse the private access_token for this draft whenever you already have one. Use redeem_review_code only for the initial connection, and pass the returned access_token to each review tool until the writer revokes access.");
   const server = new McpServer({ name: "human-penned", version: "1.0.0" }, { instructions });
   const readOnly = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -80,7 +80,7 @@ function reviewServer(env: AppEnv, authenticated: ReviewIdentity | null, origin:
   }, (args) => withDraft(args, async (draft, identity) => {
     const name = await env.DB.prepare(`UPDATE review_connections SET reviewer_name = ?
       WHERE id = ? AND user_id = ? AND EXISTS (SELECT 1 ${grantedDocument}) RETURNING reviewer_name, label`)
-      .bind(args.display_name, identity.connectionId, identity.userId, identity.connectionId, identity.userId, draft.id)
+      .bind(args.display_name, identity.connectionId, identity.userId, ...reviewParameters(identity, draft.id))
       .first<{ reviewer_name: string; label: string }>();
     if (!name) throw new HttpError(403, "Your access to this draft changed while saving your name.");
     return { display_name: name.reviewer_name, connector_name: name.label };
@@ -143,8 +143,11 @@ function reviewServer(env: AppEnv, authenticated: ReviewIdentity | null, origin:
     description: "Locate saved changes since this assistant’s last completed review. For a first review, read the draft. For subsequent reviews, read relevant passages in the current draft before posting feedback. Follow next_after_sequence for more changes. Excerpts are labelled and are not ends of the draft.",
     inputSchema: z.object({ ...draftArguments, after_sequence: offset.optional() }),
     annotations: readOnly,
-  }, (args) => withDraft(args, async (draft) => {
+  }, (args) => withDraft(args, async (draft, identity) => {
     const { after_sequence } = args;
+    if (after_sequence === undefined) {
+      context.waitUntil(env.DOCUMENT_ROOMS.getByName(draft.id).broadcastFeedback(identity.userId, draft.revision));
+    }
     if (draft.reviewed_sequence === null && after_sequence === undefined) {
       return { revision: draft.revision, first_review: true, changes: "Read the whole current draft for the first review.", next_after_sequence: null };
     }
@@ -169,7 +172,7 @@ function reviewServer(env: AppEnv, authenticated: ReviewIdentity | null, origin:
     const notes = prepareFeedback(draft, suggestions);
     const batchId = await sha256(JSON.stringify([identity.connectionId, draft.id, revision, notes]));
     const now = new Date().toISOString();
-    const grant = [identity.connectionId, identity.userId, draft.id, revision];
+    const grant = [...reviewParameters(identity, draft.id), revision];
     const guarded = `EXISTS (SELECT 1 ${grantedDocument} AND documents.revision = ?)`;
     const statements = [env.DB.prepare(`INSERT INTO review_batches (id, connection_id, document_id, revision, created_at)
       SELECT ?, ?, ?, ?, ? WHERE ${guarded} ON CONFLICT DO NOTHING`)
@@ -183,29 +186,34 @@ function reviewServer(env: AppEnv, authenticated: ReviewIdentity | null, origin:
           note.before, note.after, note.explanation, note.replacement, note.source_url ?? null, draft.label,
           identity.connectionId, now, now, ...grant));
     }
-    statements.push(env.DB.prepare(`UPDATE review_grants SET reviewed_sequence = ?
-      WHERE connection_id = ? AND document_id = ? AND ${guarded}`)
-      .bind(draft.last_event_sequence, identity.connectionId, draft.id, ...grant));
+    statements.push(env.DB.prepare(`INSERT INTO review_activity
+      (connection_id, document_id, reviewed_sequence, revision, updated_at, posted)
+      SELECT ?, ?, ?, ?, ?, ? WHERE ${guarded}
+      ON CONFLICT (connection_id, document_id) DO UPDATE SET
+        reviewed_sequence = excluded.reviewed_sequence, revision = excluded.revision,
+        updated_at = excluded.updated_at, posted = excluded.posted`)
+      .bind(identity.connectionId, draft.id, draft.last_event_sequence, revision, now, notes.length, ...grant));
     const saved = await env.DB.batch(statements);
     if (saved.at(-1)?.meta.changes !== 1) throw new HttpError(409, "The draft or your access changed during review. Read the draft again.");
-    if (notes.length && saved[0].meta.changes === 1) {
-      context.waitUntil(env.DOCUMENT_ROOMS.getByName(draft.id).broadcastFeedback(identity.userId));
-    }
+    context.waitUntil(env.DOCUMENT_ROOMS.getByName(draft.id).broadcastFeedback(identity.userId));
     return { posted: notes.length, revision, already_posted: saved[0].meta.changes === 0, document_url };
   }));
   return server;
 
-  function withDraft(args: { document_url: string; access_token?: unknown }, action: (document: ReviewDocument, identity: ReviewIdentity) => Promise<object>) {
+  function withDraft(
+    args: { document_url: string; access_token?: unknown },
+    action: (document: ReviewDocument, identity: ReviewIdentity) => Promise<object>,
+  ) {
     return toolResult(async () => {
       const identity = authenticated ?? await identityForReviewToken(env, args.access_token);
       const documentId = reviewDocumentId(args.document_url, origin);
       if (identity.documentId !== undefined && identity.documentId !== documentId) {
         throw new HttpError(403, "This review credential is scoped to the draft in the review request.");
       }
-      const draft = await env.DB.prepare(`SELECT documents.id, kind, title, content, revision,
-        last_event_sequence, reviewed_sequence, ${reviewDisplayName} AS label ${grantedDocument}`)
-        .bind(identity.connectionId, identity.userId, documentId).first<ReviewDocument>();
-      if (!draft) throw new HttpError(403, "Open this draft in Human Penned, then grant this assistant access under Review with → Assistant access.");
+      const draft = await env.DB.prepare(`SELECT documents.id, kind, title, content, documents.revision,
+        last_event_sequence, review_activity.reviewed_sequence, ${reviewDisplayName} AS label ${grantedDocument}`)
+        .bind(...reviewParameters(identity, documentId)).first<ReviewDocument>();
+      if (!draft) throw new HttpError(403, "Open Get feedback in Human Penned and check this assistant’s access to the draft.");
       return action(draft, identity);
     });
   }

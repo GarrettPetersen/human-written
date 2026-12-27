@@ -287,4 +287,6 @@ export type AssistantSuggestion = {
   updatedAt: string;
 };
 
-export type ReviewConnection = { id: string; label: string; clientLabel: string; allowed: boolean; oneClick: boolean };
+export type ReviewActivity = { revision: number; updatedAt: string; posted: number | null };
+export type ReviewConnectionLabel = { id: string; label: string; clientLabel: string };
+export type ReviewConnection = ReviewConnectionLabel & { allowed: boolean; oneClick: boolean; reviewsLibrary: boolean };

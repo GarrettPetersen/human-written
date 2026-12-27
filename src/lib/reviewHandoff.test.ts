@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directAssistants, directAssistantsForDevice, isMobileReviewDevice, reviewLaunchers, reviewLaunchUrl, reviewRequest, reviewUsesCode } from "./reviewHandoff";
+import { directAssistants, directAssistantsForDevice, isMobileReviewDevice, matchingConnections, preferredReviewer, reviewLaunchers, reviewLaunchUrl, reviewRequest, reviewUsesCode } from "./reviewHandoff";
 
 describe("external review handoff", () => {
   const origin = "https://humanpenned.test";
@@ -25,10 +25,9 @@ describe("external review handoff", () => {
   it("passes the draft title, private locator and server address to desktop assistants", () => {
     const request = reviewRequest(origin, id, "Fan Ye & the Later Han");
     expect(request).toContain(`${origin}/documents/${id}`);
-    expect(request).toContain(`${origin}/mcp`);
+    expect(request).toContain("Use Human Penned");
     expect(request.startsWith("Fan Ye & the Later Han\n\n")).toBe(true);
-    expect(request).toContain("If this is a new chat, use the draft title as its name.");
-    expect(request).toContain("Use identify_reviewer with your display name");
+    expect(request).toContain("Use the draft title for this chat.");
     const codeRequest = reviewRequest(origin, id, "Fan Ye & the Later Han", "a".repeat(43));
     for (const assistant of directAssistants) {
       const url = new URL(reviewLaunchUrl(assistant.id, request, codeRequest)!);
@@ -85,13 +84,24 @@ describe("external review handoff", () => {
     expect(prompt.indexOf("Use connected MCP first")).toBeLessThan(prompt.indexOf("redeem this code once"));
   });
 
-  it("asks the writer to enable the connector and approve this draft without passing credentials", () => {
+  it("keeps connected requests free of codes and setup instructions", () => {
     const prompt = reviewRequest(origin, id, "Review draft");
-    expect(prompt).toContain("ask me to enable Human Penned in this chat");
-    expect(prompt).toContain("ask me to allow this draft in Human Penned");
-    expect(prompt).not.toMatch(/access_token|Review code|redeem/);
+    expect(prompt).toContain("Submit the review even if");
     expect(prompt).toContain("Do not open the draft in a browser.");
-    expect(prompt).toContain("If you still lack MCP access, report the blocker and stop.");
+    expect(prompt).toContain("check the Human Penned connection");
+    expect(prompt).not.toMatch(/access_token|Review code|redeem|MCP|terminal|\/mcp/u);
+  });
+
+  it("remembers web assistants across drafts and uses registered client names", () => {
+    const connection = { id, clientLabel: "ChatGPT", label: "Alex", allowed: true, oneClick: false, reviewsLibrary: true };
+    expect(preferredReviewer(false, null, [connection])?.id).toBe("chatgpt-web");
+    expect(preferredReviewer(false, "claude-web", [connection])?.id).toBe("claude-web");
+    expect(preferredReviewer(true, "codex", [connection])?.id).toBe("chatgpt-web");
+    const launcher = preferredReviewer(false, "chatgpt-web", [])!;
+    expect(matchingConnections(launcher, [connection])).toEqual([connection]);
+    expect(matchingConnections(launcher, [{ ...connection, oneClick: true }])).toEqual([]);
+    expect(matchingConnections(launcher, [{ ...connection, clientLabel: "Different client", label: "ChatGPT" }])).toEqual([]);
+    expect(preferredReviewer(false, null, [])).toBeUndefined();
   });
 
   it("does not launch assistants that use review codes before the request is ready", () => {

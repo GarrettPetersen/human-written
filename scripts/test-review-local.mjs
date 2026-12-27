@@ -288,7 +288,7 @@ try {
   assert.ok((await tool("post_feedback", { revision: reread.structuredContent.revision, suggestions: [] })).isError);
   assert.equal((await tool("read_document", { document_url: otherUrl })).structuredContent.title, "Other private draft");
 
-  const issue = (cookie = sessions.owner, callerOrigin = origin) => call(`/api/documents/${draft}/review-handoff`, {
+  const issue = (cookie = sessions.owner, callerOrigin = origin, document = draft) => call(`/api/documents/${document}/review-handoff`, {
     method: "POST", headers: { cookie, origin: callerOrigin },
   });
   const redeem = (code) => call("/api/review/redeem", {
@@ -388,6 +388,43 @@ try {
   const webConnection = (await readAccess()).find(({ label }) => label === "Web connector");
   await setAccess(draft, false, webConnection.id);
   assert.ok((await connectorTool("read_document", connectorDraft)).isError);
+
+  // Demo codes must stay in the isolated database even on calls without cookies.
+  for (const viaConnector of [false, true]) {
+    const { code: demoCode } = await (await expectStatus(await issue(demoCookie, origin, demoDraft), 200)).json();
+    assert.match(demoCode, /^demo[.]/);
+    await expectStatus(await redeem(demoCode.slice(5)), 403);
+    const demoGrant = viaConnector
+      ? (await connectorTool("redeem_review_code", { code: demoCode })).structuredContent
+      : await (await expectStatus(await redeem(demoCode), 200)).json();
+    assert.equal(demoGrant.document_url, demoUrl);
+    await expectStatus(await redeem(demoCode), 409);
+    const runDemoTool = (name, args = {}) => {
+      const parameters = { document_url: demoUrl, ...args };
+      return viaConnector
+        ? connectorTool(name, { ...parameters, access_token: demoGrant.access_token })
+        : rpc("tools/call", { name, arguments: parameters }, demoGrant.access_token);
+    };
+    assert.ok((await runDemoTool("read_document", { document_url: documentUrl })).isError);
+    const sample = (await runDemoTool("read_document")).structuredContent;
+    assert.match(sample.text, /tpye/);
+    const display_name = viaConnector ? "Demo connector" : "Demo terminal";
+    assert.equal((await runDemoTool("identify_reviewer", { display_name })).structuredContent.display_name, display_name);
+    const result = await runDemoTool("post_feedback", { revision: sample.revision,
+      suggestions: [{ category: "typo", quote: "tpye", explanation: "Check spelling.", replacement: "type" }] });
+    assert.equal(result.structuredContent.posted, 1);
+    assert.equal((await runDemoTool("read_changes")).structuredContent.first_review, false);
+    const demoPath = `/api/documents/${demoDraft}`;
+    const notes = await (await demoRequest(demoPath + "/feedback")).json();
+    const note = notes.suggestions.find(n => n.reviewer === display_name);
+    assert.ok(note?.connectionId);
+    assert.equal(await db.prepare("SELECT id FROM review_connections WHERE id = ?").bind(note.connectionId).first(), null);
+    await expectStatus(await call(demoPath + "/review-access", {
+      method: "PATCH", headers: { ...jsonHeaders, cookie: demoCookie, origin },
+      body: JSON.stringify({ connectionId: note.connectionId, allowed: false }),
+    }), 200);
+    assert.ok((await connectorTool("read_document", { document_url: demoUrl, access_token: demoGrant.access_token })).isError);
+  }
 
   const libraryScopes = "draft:review draft:review-all";
   const libraryClient = await register("Library test client");

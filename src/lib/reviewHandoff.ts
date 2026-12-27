@@ -1,17 +1,16 @@
 import type { ReviewConnection } from "../types";
 
-export const directAssistants = [
-  { id: "grok-bot", name: "Grok Bot", brand: "grok-bot", desktopOnly: false },
-  { id: "codex", name: "Codex", brand: "codex", desktopOnly: true },
-  { id: "claude-desktop", name: "Claude Desktop", brand: "claude", desktopOnly: true },
+const assistants = [
+  { id: "chatgpt-web", name: "ChatGPT", brand: "chatgpt", web: true, desktopOnly: false, section: "primary" },
+  { id: "codex", name: "Codex", brand: "codex", web: false, desktopOnly: true, section: "primary" },
+  { id: "claude-web", name: "Claude", brand: "claude", web: true, desktopOnly: false, section: "other" },
+  { id: "claude-desktop", name: "Claude Desktop", brand: "claude", web: false, desktopOnly: true, section: "other" },
+  { id: "grok-bot", name: "Grok Bot", brand: "grok-bot", web: false, desktopOnly: false, section: "advanced" },
 ] as const;
 
-const webAssistants = [
-  { id: "claude-web", name: "Claude Web", mobileName: "Claude", brand: "claude" },
-  { id: "chatgpt-web", name: "ChatGPT Web", mobileName: "ChatGPT", brand: "chatgpt" },
-] as const;
-
-export type AssistantBrand = (typeof directAssistants | typeof webAssistants)[number]["brand"];
+export type ReviewLauncher = (typeof assistants)[number];
+export type AssistantBrand = ReviewLauncher["brand"];
+export type AssistantId = ReviewLauncher["id"];
 export const terminalReviewCredentialPath = "~/.human-penned/reviews/<SHA-256(code)>";
 
 type ReviewDevice = Pick<Navigator, "userAgent" | "maxTouchPoints"> & {
@@ -24,24 +23,17 @@ export function isMobileReviewDevice(device: ReviewDevice): boolean {
     (/\bMacintosh\b/i.test(device.userAgent) && device.maxTouchPoints > 1);
 }
 
-export function directAssistantsForDevice(mobile: boolean) {
-  return directAssistants.filter((assistant) => !mobile || !assistant.desktopOnly);
-}
-
 export function reviewLaunchers(mobile: boolean) {
-  return [
-    ...directAssistantsForDevice(mobile).map(({ id, brand, name }) => ({ id, brand, name, web: false as const })),
-    ...webAssistants.map(({ id, brand, name, mobileName }) => ({ id, brand, name: mobile ? mobileName : name, web: true as const })),
-  ];
+  return assistants.filter(assistant => !mobile || !assistant.desktopOnly);
 }
-
-export type ReviewLauncher = ReturnType<typeof reviewLaunchers>[number];
-export type AssistantId = ReviewLauncher["id"];
 
 export function matchingConnections(launcher: ReviewLauncher, connections: ReviewConnection[]) {
-  // Client names are display hints only. Never grant access based on a name.
-  const client = launcher.brand === "chatgpt" ? /\b(chatgpt|openai)\b/i : /\b(claude|anthropic)\b/i;
-  return reviewUsesCode(launcher.id) ? [] : connections.filter(c => !c.oneClick && client.test(c.clientLabel));
+  // A registered ChatGPT client can also serve Codex. A reviewer name can
+  // disqualify a match, but can never establish a connection on its own.
+  if (reviewUsesCode(launcher.id)) return [];
+  const client = launcher.brand === "chatgpt" ? /\bchatgpt\b/i : /\b(claude|anthropic)\b/i;
+  return connections.filter(c => !c.oneClick && client.test(c.clientLabel) &&
+    !/\bcodex\b/i.test(c.clientLabel) && !/\bcodex\b/i.test(c.label));
 }
 
 export function preferredReviewer(mobile: boolean, stored: string | null, connections: ReviewConnection[]) {
@@ -76,11 +68,16 @@ export function reviewLaunchUrl(assistant: AssistantId, connectedPrompt: string,
   const prompt = reviewUsesCode(assistant) ? handoffPrompt : connectedPrompt;
   if (!prompt) return undefined;
   const text = encodeURIComponent(assistant === "grok-bot" ? prompt.replace(/\r\n?|\n/g, " ") : prompt);
+
   switch (assistant) {
     case "grok-bot": return `grokbot://app/v1/prompt?text=${text}`;
     case "claude-desktop": return `claude://claude.ai/new?q=${text}`;
     case "codex": return `codex://threads/new?prompt=${text}`;
     case "claude-web": return `https://claude.ai/new?q=${text}`;
-    case "chatgpt-web": return `https://chatgpt.com/?prompt=${text}`;
+    case "chatgpt-web": {
+      // Prefill alone does not attach the plugin to a new chat.
+      const selection = " If the Human Penned plugin tools are missing, ask me to select Human Penned with @ in this chat.";
+      return `https://chatgpt.com/?prompt=${text}${encodeURIComponent(selection)}`;
+    }
   }
 }

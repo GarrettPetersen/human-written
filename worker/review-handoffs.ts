@@ -2,18 +2,33 @@ import { terminalReviewCredentialPath } from "../src/lib/reviewHandoff";
 import { randomToken, sha256 } from "./crypto";
 import { HttpError, json, methodNotAllowed, readJson } from "./http";
 import { activeReviewDocument, reviewableDocument, requireReviewOrigin, type ReviewIdentity } from "./review-access";
+import { isDirectoryReviewer, reviewerWorkspace } from "./reviewer-workspace";
 import type { AppEnv } from "./types";
 
 const codeLifetime = 15 * 60 * 1000;
 const tokenPrefix = "hp_review_";
+// Code redemption has no browser session. Include the workspace in the hashed
+// credential so changing the marker cannot transfer a grant across databases.
+const demoMarker = "demo.";
 const secretPattern = /^[A-Za-z0-9_-]{43}$/u;
+export const maxReviewCodeLength = demoMarker.length + 43;
+export const maxReviewTokenLength = tokenPrefix.length + maxReviewCodeLength;
+
+function handoffCredential(env: AppEnv, secret: unknown, prefix = "") {
+  if (typeof secret !== "string" || !secret.startsWith(prefix)) return null;
+  const value = secret.slice(prefix.length);
+  const demo = value.startsWith(demoMarker);
+  if (!secretPattern.test(demo ? value.slice(demoMarker.length) : value)) return null;
+  return { secret, workspace: demo ? reviewerWorkspace(env) : env, marker: demo ? demoMarker : "" };
+}
+
 const credentialUsage = `Keep this access_token private and reuse it for this draft on follow-ups until the writer revokes access. If using a shell, save it at ${terminalReviewCredentialPath} with owner-only permissions before the command exits.`;
 
 export async function issueReviewHandoff(request: Request, env: AppEnv, userId: string, documentId: string) {
   if (request.method !== "POST") return methodNotAllowed(["POST"]);
   requireReviewOrigin(request);
   await reviewableDocument(env, userId, documentId);
-  const code = randomToken();
+  const code = (isDirectoryReviewer(userId) ? demoMarker : "") + randomToken();
   const now = Date.now();
   const expiresAt = now + codeLifetime;
   await env.DB.batch([
@@ -31,10 +46,12 @@ export async function redeemReviewHandoff(request: Request, env: AppEnv) {
   return json({ ...credentials, token_type: "Bearer", mcp_url: new URL("/mcp", request.url).href });
 }
 
-export async function redeemReviewCode(env: AppEnv, code: unknown, origin: string) {
-  if (typeof code !== "string" || !secretPattern.test(code)) throw new HttpError(400, "A valid review code is required.");
-  const codeHash = await sha256(code);
-  const token = tokenPrefix + randomToken();
+export async function redeemReviewCode(root: AppEnv, code: unknown, origin: string) {
+  const credential = handoffCredential(root, code);
+  if (!credential) throw new HttpError(400, "A valid review code is required.");
+  const { workspace: env, marker } = credential;
+  const codeHash = await sha256(credential.secret);
+  const token = tokenPrefix + marker + randomToken();
   const connectionId = crypto.randomUUID();
   const [, claim] = await env.DB.batch<{ document_id: string }>([
     env.DB.prepare(`INSERT INTO review_connections (id, user_id, client_id, label)
@@ -73,13 +90,14 @@ export async function reviewHandoffIdentity(request: Request, env: AppEnv): Prom
   return identityForReviewToken(env, authorization.slice(7));
 }
 
-export async function identityForReviewToken(env: AppEnv, token: unknown): Promise<ReviewIdentity> {
-  if (typeof token !== "string" || !token.startsWith(tokenPrefix) || !secretPattern.test(token.slice(tokenPrefix.length))) {
+export async function identityForReviewToken(root: AppEnv, token: unknown): Promise<ReviewIdentity> {
+  const credential = handoffCredential(root, token, tokenPrefix);
+  if (!credential) {
     throw new HttpError(401, "Use the access token returned by redeem_review_code.");
   }
-  const grant = await env.DB.prepare(`SELECT h.user_id, h.document_id, h.connection_id
+  const grant = await credential.workspace.DB.prepare(`SELECT h.user_id, h.document_id, h.connection_id
     FROM review_handoffs h JOIN review_grants g ON g.connection_id = h.connection_id AND g.document_id = h.document_id
-    WHERE h.token_hash = ?`).bind(await sha256(token))
+    WHERE h.token_hash = ?`).bind(await sha256(credential.secret))
     .first<{ user_id: string; connection_id: string; document_id: string }>();
   if (!grant) throw new HttpError(401, "This review credential has no active draft access.");
   return { userId: grant.user_id, connectionId: grant.connection_id, documentId: grant.document_id };

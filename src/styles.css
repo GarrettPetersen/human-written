@@ -1180,7 +1180,9 @@ button.suggestion-reviewer:is(:hover, :focus-visible) { text-decoration: underli
 .review-handoff [aria-disabled="true"] { opacity: .5; cursor: wait; }
 .review-handoff__detail { display: block; color: var(--muted); font-size: .7rem; line-height: 1.2; }
 .review-handoff__arrow { flex: none; margin-left: auto; color: var(--muted); }
-.review-primary .button { border-color: var(--ink); min-height: 54px; padding: 10px 14px; font-size: 1rem; }
+.review-primary { grid-template-columns: 1fr; }
+.review-primary .button { min-height: 54px; padding: 10px 14px; font-size: 1rem; }
+.review-primary .review-handoff__detail { margin-top: 3px; font-size: .8rem; }
 .review-dialog summary, .review-connection { font-size: .86rem; }
 .review-access .button { min-height: 38px; font-size: .84rem; }
 .review-status {

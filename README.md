@@ -62,13 +62,13 @@ The verifier reports the final text as typed, externally pasted inside quotation
 
 ## Review with your own assistant
 
-Choose **Get feedback…** in the feather menu. Connect ChatGPT or expand **Other assistants** for Claude, Codex, Grok Bot and custom connections. Approve one draft or, when offered, all current and future open drafts you can edit. Return to Human Penned and open the assistant. Send the prepared request in chat. The next time, choose **Review with ChatGPT** or your preferred assistant directly in the feather menu.
+Choose **Get feedback…** in the feather menu. Choose ChatGPT or, on desktop, Codex. Claude is under **Other assistants**. When connecting ChatGPT or Claude, approve one draft or, when offered, all current and future open drafts you can edit. Return to Human Penned and open the assistant. Send the prepared request in chat. If ChatGPT misses the plugin, type `@` and select **Human Penned** in the composer. The next time, choose **Review with ChatGPT** or your preferred assistant directly in the feather menu.
 
 The editor remembers the preferred app on this device. It checks your saved Human Penned permissions when you return. An OAuth client’s registered name helps match the launcher, but only an explicit grant can authorize access. The editor cannot check which tools are enabled inside a particular chat. Review requests include the draft title and private URL.
 
 **Manage access** controls individual drafts. **Documents → Revoke library access** removes a library grant. Reconnecting the same OAuth client replaces its previous selection. The published ChatGPT plugin must request `draft:review-all` for the all-drafts option to appear. Old clients requesting only `draft:review` keep single-draft consent.
 
-Grok Bot and Codex requests include a one-use code for assistants with terminal network access. Grok Bot opens the primary bot’s chat. For another terminal assistant, use **Other assistants → Advanced setup → Copy one-time review request**. The MCP server address for Muse Code is also there. For an existing connected chat, use **Copy review request**.
+Codex and Grok Bot requests include a one-use code for assistants with terminal network access. **Advanced setup** contains Grok Bot (opens the primary bot’s chat), the MCP server address for Muse Code and other clients, and **Copy one-time review request** for terminal assistants. For an existing connected chat, use **Copy review request**.
 
 The assistant can read and search the saved draft, review changes since its last pass, and leave inline comments or small proposed corrections. Select an assistant’s name on an inline comment to see its access settings for the draft. Only the writer can accept a correction. The save records its AI-assisted provenance and updates the suggestion together. See [the review tool contract](docs/assistant-boundary.md).
 

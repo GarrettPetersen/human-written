@@ -8,7 +8,6 @@ import { AssistantLogo } from "./AssistantLogo";
 const chatgptPluginUrl = "https://chatgpt.com/plugins/plugin_asdk_app_6b1089d63a0081918aa846f7e829df56";
 type Props = {
   access: ReturnType<typeof useReviewAccess>;
-  preferred?: ReviewLauncher;
   prompt: string;
   handoffPrompt: string | null;
   handoffError?: string;
@@ -24,25 +23,20 @@ type Props = {
   onClose: () => void;
 };
 
-export function ReviewDialog({ access, preferred, prompt, handoffPrompt, handoffError, onRenewHandoff,
+export function ReviewDialog({ access, prompt, handoffPrompt, handoffError, onRenewHandoff,
   onAdvanced, mobile, ready, saveError, focusedConnectionId, onRetry, onChoose, onDocuments, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const focusedConnection = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [manual, setManual] = useState<string | null>(null);
-  const [connecting, setConnecting] = useState<AssistantId | null>(null);
+  const [connecting, setConnecting] = useState<ReviewLauncher | null>(null);
   const endpoint = new URL("/mcp", window.location.origin).href;
   const claudeSetup = new URL("https://claude.ai/customize/connectors");
   claudeSetup.search = new URLSearchParams({ modal: "add-custom-connector", connectorName: "Human Penned", connectorUrl: endpoint }).toString();
   const { connections, working } = access;
   const launchers = reviewLaunchers(mobile);
-  const primary = preferred ?? launchers.find(a => a.brand === "chatgpt");
-  if (!primary) throw new Error("The ChatGPT launcher is missing.");
-  const alternatives = launchers.filter(a => a.id !== primary.id &&
-    (a.id !== "claude-desktop" || matchingConnections(a, connections ?? []).length > 0));
-  const needsConnection = !reviewUsesCode(primary.id) && !matchingConnections(primary, connections ?? []).length;
-  const waiting = connecting === primary.id && needsConnection;
+  const waiting = connecting && !matchingConnections(connecting, connections ?? []).length;
 
   useEffect(() => {
     const element = dialog.current;
@@ -97,7 +91,8 @@ export function ReviewDialog({ access, preferred, prompt, handoffPrompt, handoff
     const matches = matchingConnections(assistant, connections ?? []);
     const code = reviewUsesCode(assistant.id);
     const connect = !code && !matches.length;
-    const name = assistant.name.replace(/ Web$/, "");
+    const name = assistant.name;
+    if (connect && assistant.id === "claude-desktop") return null;
     const icon = <AssistantLogo brand={assistant.brand} />;
     const arrow = <ArrowUpRight className="review-handoff__arrow" size={15} aria-hidden="true" />;
     if (!connect && !code && !matches.some(c => c.allowed)) {
@@ -113,17 +108,25 @@ export function ReviewDialog({ access, preferred, prompt, handoffPrompt, handoff
     return <a key={assistant.id} className="button" href={href} aria-disabled={href ? undefined : true}
       target={connect || (assistant.web && !mobile) ? "_blank" : undefined} rel="noreferrer"
       onClick={href ? () => {
-        onChoose(assistant.id);
-        if (connect) setConnecting(assistant.id);
+        if (connect) setConnecting(assistant);
         else {
+          onChoose(assistant.id);
           if (code) onRenewHandoff();
           onClose();
         }
       } : undefined}>
       {icon}<span>{connect ? "Connect" : "Review with"} {name}
+        {assistant.id === "codex" && <small className="review-handoff__detail">Opens the desktop app</small>}
+        {assistant.id === "chatgpt-web" && <small className="review-handoff__detail">{connect ? "Add the Human Penned plugin" : "Select @Human Penned if needed"}</small>}
         {assistant.id === "grok-bot" && <small className="review-handoff__detail">Opens your primary bot’s chat</small>}
       </span>{arrow}
     </a>;
+  }
+
+  function actions(section: ReviewLauncher["section"]) {
+    return <div className={section === "primary" ? "review-handoff review-primary" : "review-handoff"}>
+      {launchers.filter(a => a.section === section).map(action)}
+    </div>;
   }
 
   return <dialog ref={dialog} className="sharing-modal review-dialog" aria-labelledby="review-heading"
@@ -139,28 +142,26 @@ export function ReviewDialog({ access, preferred, prompt, handoffPrompt, handoff
       {ready && connections && <>
         <p className="sharing-note" role="status">{waiting
           ? "Finish connecting in the other tab, then come back here."
-          : needsConnection
-          ? "Connect your assistant once. Its comments will appear beside your text."
-          : "Send the prepared request in your chat. Comments will appear beside your text."}</p>
+          : "Send the request in chat. Comments appear beside your text."}</p>
         {waiting && <button className="button" onClick={() => void access.refresh()}>Check connection</button>}
-        <div className="review-handoff review-primary">{action(primary)}</div>
-        <details className="review-access" onToggle={e => onAdvanced(e.currentTarget.open)}>
+        {actions("primary")}
+        <button className="button" onClick={() => void copy(prompt, "Review request copied.")} title="Paste into an existing connected chat">Copy review request</button>
+        <details className="review-access">
           <summary>Other assistants</summary>
-          <div className="review-handoff">{alternatives.map(action)}</div>
-          <p className="sharing-note">For an existing chat, copy the request and paste it into your connected assistant.</p>
-          <button className="button" onClick={() => void copy(prompt, "Review request copied.")}>Copy review request</button>
-          <details className="review-access">
-            <summary>Advanced setup</summary>
-            <p className="sharing-note">For Muse Code or another MCP client, add this server and sign in.</p>
-            <div className="review-server-address"><code>{endpoint}</code>
-              <button className="button" onClick={() => void copy(endpoint, "Server address copied.")}>Copy address</button></div>
-            <p className="sharing-note">A one-time code works in assistants with terminal network access. Anyone who redeems it can review this draft until you revoke access.</p>
-            <button className="button" disabled={!handoffPrompt} onClick={() => {
-              if (!handoffPrompt) return;
-              void copy(handoffPrompt, "One-time request copied. Only share it with an assistant you trust.");
-              onRenewHandoff();
-            }}>Copy one-time review request</button>
-          </details>
+          {actions("other")}
+        </details>
+        <details className="review-access" onToggle={e => onAdvanced(e.currentTarget.open)}>
+          <summary>Advanced setup</summary>
+          {actions("advanced")}
+          <p className="sharing-note">For Muse Code or another MCP client, add this server and sign in.</p>
+          <div className="review-server-address"><code>{endpoint}</code>
+            <button className="button" onClick={() => void copy(endpoint, "Server address copied.")}>Copy address</button></div>
+          <p className="sharing-note">For assistants with terminal network access, use a one-time code within 15 minutes. Anyone who redeems it can review this draft until you revoke access.</p>
+          <button className="button" disabled={!handoffPrompt} onClick={() => {
+            if (!handoffPrompt) return;
+            void copy(handoffPrompt, "One-time request copied. Only share it with an assistant you trust.");
+            onRenewHandoff();
+          }}>Copy one-time review request</button>
         </details>
         {handoffError && <p role="alert">{handoffError} <button className="button" onClick={onRenewHandoff}>Try again</button></p>}
       </>}

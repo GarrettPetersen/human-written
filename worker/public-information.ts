@@ -10,9 +10,10 @@ const pages = new Map([
       <h2>Review a draft with an assistant</h2>
       <ol>
         <li>Open the feather menu in your draft and choose <strong>Get feedback</strong>.</li>
-        <li>Connect ChatGPT or choose <strong>Other assistants</strong>. Approve one draft or, if offered, all current and future drafts you can edit.</li>
-        <li>Return to the draft and open your assistant. Send the prepared request in chat. If the tools are missing, enable Human Penned in that chat.</li>
+        <li>Choose ChatGPT or, on desktop, Codex. For Claude, open <strong>Other assistants</strong>. If asked to connect, choose one draft or all current and future drafts you can edit.</li>
+        <li>After connecting, return to the draft and open your assistant. Send the request in chat. If ChatGPT misses the plugin, type <strong>@</strong> and select <strong>Human Penned</strong>.</li>
       </ol>
+      <p>For an existing connected chat, choose <strong>Copy review request</strong>. Open <strong>Advanced setup</strong> for Grok Bot, the server address for Muse Code, or a one-time request for a terminal assistant.</p>
       <p>Next time, choose your assistant directly from the feather menu. Choose <strong>View first</strong> to jump to the first suggestion. Only you can apply corrections.</p>
       <p>For one draft, choose <strong>Manage access</strong> in the review dialog. For all drafts, open <strong>Documents</strong> and choose <strong>Revoke library access</strong>.</p>
       <p>When reporting a problem, include the assistant and the error message. Keep sign-in credentials and draft contents private.</p>`,

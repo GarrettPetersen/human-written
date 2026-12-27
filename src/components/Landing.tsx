@@ -17,7 +17,7 @@ export function Landing({ authConfigured, redirectUri, error }: Props) {
 
       <section className="landing__hero">
         <h1>The final wording<br /> is always yours.</h1>
-        <p className="landing__lede">Write in Markdown. Ask ChatGPT or Claude to leave comments in the margins. You choose which edits to make.</p>
+        <p className="landing__lede">Write in Markdown. Ask ChatGPT or Codex to leave comments in the margins. You choose which edits to make.</p>
         {error && <p className="notice notice--error">{error}</p>}
         {authConfigured ? (
           <a className="google-button" href="/api/auth/google/start">

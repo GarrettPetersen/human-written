@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directAssistants, directAssistantsForDevice, isMobileReviewDevice, matchingConnections, preferredReviewer, reviewLaunchers, reviewLaunchUrl, reviewRequest, reviewUsesCode } from "./reviewHandoff";
+import { isMobileReviewDevice, matchingConnections, preferredReviewer, reviewLaunchers, reviewLaunchUrl, reviewRequest, reviewUsesCode } from "./reviewHandoff";
 
 describe("external review handoff", () => {
   const origin = "https://humanpenned.test";
@@ -16,10 +16,15 @@ describe("external review handoff", () => {
     expect(isMobileReviewDevice(device)).toBe(expected);
   });
 
-  it("offers mobile app links and omits desktop-only favorites on phones and tablets", () => {
-    expect(reviewLaunchers(true).map(({ name }) => name)).toEqual(["Grok Bot", "Claude", "ChatGPT"]);
-    expect(directAssistantsForDevice(true).map(({ id }) => id)).toEqual(["grok-bot"]);
-    expect(reviewLaunchers(false).map(({ name }) => name)).toEqual(["Grok Bot", "Codex", "Claude Desktop", "Claude Web", "ChatGPT Web"]);
+  it.each([
+    [false, ["chatgpt-web", "codex"], ["claude-web", "claude-desktop"]],
+    [true, ["chatgpt-web"], ["claude-web"]],
+  ] as const)("groups review options on mobile=%s", (mobile, primary, other) => {
+    const launchers = reviewLaunchers(mobile);
+    const ids = (section: string) => launchers.filter(a => a.section === section).map(a => a.id);
+    expect(ids("primary")).toEqual(primary);
+    expect(ids("other")).toEqual(other);
+    expect(ids("advanced")).toEqual(["grok-bot"]);
   });
 
   it("passes the draft title, private locator and server address to desktop assistants", () => {
@@ -29,7 +34,7 @@ describe("external review handoff", () => {
     expect(request.startsWith("Fan Ye & the Later Han\n\n")).toBe(true);
     expect(request).toContain("Use the draft title for this chat.");
     const codeRequest = reviewRequest(origin, id, "Fan Ye & the Later Han", "a".repeat(43));
-    for (const assistant of directAssistants) {
+    for (const assistant of reviewLaunchers(false).filter(a => !a.web)) {
       const url = new URL(reviewLaunchUrl(assistant.id, request, codeRequest)!);
       const expected = assistant.id === "grok-bot" ? codeRequest.replaceAll("\n", " ") : reviewUsesCode(assistant.id) ? codeRequest : request;
       expect(Array.from(url.searchParams.values())).toEqual([expected]);
@@ -55,7 +60,11 @@ describe("external review handoff", () => {
     expect(href).toBe(reviewLaunchUrl(assistant, request, null));
     const url = new URL(href!);
     expect(`${url.protocol}//${url.host}${url.pathname}`).toBe(destination);
-    expect(Array.from(url.searchParams.entries())).toEqual([[parameter, request]]);
+    expect(Array.from(url.searchParams.keys())).toEqual([parameter]);
+    if (assistant === "chatgpt-web") {
+      expect(url.searchParams.get(parameter)).toContain(request);
+      expect(url.searchParams.get(parameter)).toContain("select Human Penned with @");
+    } else expect(url.searchParams.get(parameter)).toBe(request);
     expect(url.searchParams.get(parameter)?.split("\n", 1)).toEqual([title]);
     expect(url.href).not.toContain(code);
   });
@@ -65,8 +74,8 @@ describe("external review handoff", () => {
     expect(reviewRequest(origin, id, " \n ").split("\n", 1)).toEqual(["Untitled"]);
   });
 
-  it("fits Grok Bot's prompt limit with a maximum-length title and review code", () => {
-    const code = "a".repeat(43);
+  it.each(["", "demo."])("fits Grok Bot's prompt limit with a maximum-length title and %s review code", (marker) => {
+    const code = marker + "a".repeat(43);
     const prompt = reviewRequest(origin, id, '"'.repeat(180), code);
     expect(prompt.length).toBeLessThanOrEqual(1000);
     const link = new URL(reviewLaunchUrl("grok-bot", "", prompt)!);
@@ -100,6 +109,12 @@ describe("external review handoff", () => {
     const launcher = preferredReviewer(false, "chatgpt-web", [])!;
     expect(matchingConnections(launcher, [connection])).toEqual([connection]);
     expect(matchingConnections(launcher, [{ ...connection, oneClick: true }])).toEqual([]);
+    for (const [clientLabel, label] of [["ChatGPT", "Codex"], ["OpenAI", "ChatGPT"], ["ChatGPT Codex", "Assistant"]]) {
+      const codex = { ...connection, clientLabel, label };
+      expect(matchingConnections(launcher, [codex])).toEqual([]);
+      expect(preferredReviewer(false, null, [codex])).toBeUndefined();
+      expect(matchingConnections(launcher, [codex, connection])).toEqual([connection]);
+    }
     expect(matchingConnections(launcher, [{ ...connection, clientLabel: "Different client", label: "ChatGPT" }])).toEqual([]);
     expect(preferredReviewer(false, null, [])).toBeUndefined();
   });

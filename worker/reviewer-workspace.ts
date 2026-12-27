@@ -22,7 +22,7 @@ const fixtures = [
   },
 ];
 
-function reviewerWorkspace(env: AppEnv): AppEnv {
+export function reviewerWorkspace(env: AppEnv): AppEnv {
   if (!env.REVIEWER_DB || !hashPattern.test(env.REVIEWER_PASSWORD_HASH ?? "")) {
     throw new HttpError(404, "Reviewer workspace is unavailable.");
   }
@@ -33,8 +33,12 @@ export function workspaceForBrowser(request: Request, env: AppEnv): AppEnv {
   return readSessionToken(request)?.startsWith(reviewerTokenPrefix) ? reviewerWorkspace(env) : env;
 }
 
+export function isDirectoryReviewer(userId: string) {
+  return userId === reviewerId;
+}
+
 export function workspaceForReviewer(env: AppEnv, userId: string): AppEnv {
-  return userId === reviewerId ? reviewerWorkspace(env) : env;
+  return isDirectoryReviewer(userId) ? reviewerWorkspace(env) : env;
 }
 
 export async function reviewerLogin(request: Request, env: AppEnv): Promise<Response> {

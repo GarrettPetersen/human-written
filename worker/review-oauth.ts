@@ -3,7 +3,7 @@ import { currentUser } from "./auth";
 import { HttpError, methodNotAllowed } from "./http";
 import { activeReviewDocument, libraryReviewScope, reviewableDocument, reviewScope, type ReviewIdentity } from "./review-access";
 import { serveReviewMcp } from "./review-mcp";
-import { workspaceForBrowser, workspaceForReviewer } from "./reviewer-workspace";
+import { workspaceForBrowser } from "./reviewer-workspace";
 import type { AppEnv } from "./types";
 
 type OAuthEnv = AppEnv & { OAUTH_PROVIDER: OAuthHelpers };
@@ -23,7 +23,7 @@ export function reviewOAuth(origin: string) {
         if (!auth.scope.includes(reviewScope)) return insufficientScope(auth, [reviewScope]);
         const { libraryGrantId, ...baseIdentity } = props;
         const identity = auth.scope.includes(libraryReviewScope) ? { ...baseIdentity, libraryGrantId } : baseIdentity;
-        return serveReviewMcp(request, workspaceForReviewer(env, identity.userId), identity, context);
+        return serveReviewMcp(request, env, identity, context);
       },
     },
     defaultHandler: {

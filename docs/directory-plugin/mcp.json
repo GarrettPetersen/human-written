@@ -12,7 +12,15 @@
             "tokenUrl": "https://humanpenned.com/oauth/token",
             "registrationUrl": "https://humanpenned.com/oauth/register",
             "client": { "mode": "dcr" },
-            "baseScopes": ["draft:review", "draft:review-all"]
+            "baseScopes": ["draft:review", "draft:review-all"],
+            "defaultScopes": ["draft:review", "draft:review-all"],
+            "scopesSupported": ["draft:review", "draft:review-all"],
+            "revocationUrl": "https://humanpenned.com/oauth/token",
+            "resource": "https://humanpenned.com/mcp",
+            "tokenEndpointAuthMethodsSupported": ["client_secret_basic", "client_secret_post", "none", "private_key_jwt"],
+            "authorizationServerBase": "https://humanpenned.com",
+            "authorizationResponseIssParameterSupported": true,
+            "oidcEnabled": false
           }
         }
       }
